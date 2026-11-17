@@ -16,6 +16,7 @@ import { bigrams, scoreMatch } from '../core/rag.js';
 import { detectQueryType, formatTimeReply } from '../core/weather.js';
 import { looksIncomplete } from '../core/persona.js';
 import { loadKnowledge } from '../server/data.js';
+import { run as runCareDomain } from './care-domain.js';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const readJson = (rel) => JSON.parse(readFileSync(join(ROOT, rel), 'utf-8'));
@@ -227,6 +228,9 @@ section('残缺回复判定');
 check('正常短句不算残缺', !looksIncomplete('好啊，今天咋样？'));
 check('空串算残缺', looksIncomplete(''));
 check('悬挂标点算残缺', looksIncomplete('我觉得你应该，'));
+
+// ==================== 照护域（提醒/警报/周报） ====================
+await runCareDomain(check, section);
 
 // ==================== 汇总 ====================
 console.log(`\n========== 结果：${passed} 通过，${failed} 失败 ==========`);

@@ -1,0 +1,280 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><meta name="theme-color" content="#F7F4EE">
+<title>胖墩儿 — 我的</title>
+<link rel="stylesheet" href="/css/style.css?v=20261004b"><link rel="stylesheet" href="/css/elder.css?v=20261117a"></head>
+<body>
+<header class="top-bar simple">
+  <div class="brand" aria-label="胖墩儿，我的"><img class="brand-avatar" src="/pangdun-avatar-v2.png" alt="胖墩儿头像"><div class="brand-copy"><div class="brand-name">我的</div><div class="brand-status"><span class="online-dot"></span>账号与安全设置</div></div></div>
+  <div class="today-date"><strong id="todayDate"></strong><span id="todayWeekday"></span></div>
+</header>
+
+<main class="elder-page">
+  <section class="page-card">
+    <div class="mine-hero">
+      <img src="/pangdun-avatar-v2.png" alt="胖墩儿">
+      <div>
+        <h1 id="mineName">—</h1>
+        <p id="mineSub">正在加载账号信息…</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="page-card">
+    <h2>🛟 紧急联系人 <small>不舒服或摔倒时一键拨号</small></h2>
+    <div id="contactList"><div class="empty-line">正在加载…</div></div>
+    <div class="care-add">
+      <button class="imp" type="button" onclick="Emergency.quickCall()">一键呼叫联系人 1</button>
+      <button class="gen" type="button" onclick="openContacts()">修改联系人</button>
+    </div>
+    <p class="card-note">网页版是「一键拨号」：点开后由您的手机拨出，胖墩儿不会替您自动打通电话。</p>
+  </section>
+
+  <section class="page-card">
+    <h2>👨‍👩‍👧 邀请家人 <small>家人绑定后能看到您的照护看板</small></h2>
+    <p class="card-note">生成一个 6 位绑定码，交给家人。家人在看护看板点「绑定测试老人」，输入自己的手机号和这个码，就能看到您的提醒、情绪趋势和警报，还能帮您设置提醒、处理警报。</p>
+    <div class="care-add">
+      <button class="imp" type="button" id="bindBtn" onclick="issueCode()">生成绑定码</button>
+      <button class="gen" type="button" onclick="location.href='/dashboard.html'">打开照护看板</button>
+    </div>
+    <div class="bind-code hidden" id="bindBox">
+      <div class="digits" id="bindDigits">------</div>
+      <div class="ttl" id="bindTtl"></div>
+      <div class="how">把这个码念给家人，或截图发过去。<br>家人操作：打开照护看板 → 右上角「绑定测试老人」→ 填手机号 + 这个码 → 完成。<br>绑定码 10 分钟内有效，只能用一次；最多同时保留 3 个未使用的码。</div>
+    </div>
+    <div class="bind-list" id="bindList"></div>
+  </section>
+
+  <section class="page-card">
+    <h2>🔎 看得更清楚</h2>
+    <span class="field-label">文字大小</span>
+    <div class="seg-row" id="fontSeg">
+      <button type="button" data-size="24">标准</button>
+      <button type="button" data-size="28">大字</button>
+      <button type="button" data-size="32">超大字</button>
+    </div>
+    <label class="switch-row">
+      <span class="grow"><span class="k">提醒到点朗读</span><span class="v">用语音把提醒念出来，语速放慢</span></span>
+      <input type="checkbox" id="ttsToggle" checked>
+    </label>
+    <p class="card-note">字号和朗读开关会记在这台设备上，换页也不会变回去。</p>
+  </section>
+
+  <section class="page-card">
+    <h2>🛡 安全与边界 <small>网页版能做什么、不能做什么</small></h2>
+    <div class="safety-list">
+      <div><b>提醒需要页面开着。</b>网页版靠页面轮询触发全屏提醒和朗读；关掉页面或手机锁屏久了就收不到。原生 App 有系统闹钟和全屏通知，锁屏也能响。</div>
+      <div><b>超时会自动通知家人。</b>提醒到点后 30 分钟（可改）加 5 分钟宽限仍未确认，会记为「已超时」并给家人生成一条警报。</div>
+      <div><b>胖墩儿不动提醒。</b>大模型不能创建、修改或取消提醒，只有您和家人点按钮才行。</div>
+      <div><b>心理风险有硬规则。</b>说到不想活这类话，固定安全话术和联系人会立刻出现，不等大模型回答；家人可在看板上复核这条警报是否属实。</div>
+      <div><b>数据只给该看的人。</b>未绑定的访客在看板上只能看到演示老人「张桂英」的虚构数据，看不到您的聊天和情绪记录。</div>
+    </div>
+  </section>
+
+  <section class="page-card">
+    <h2>🚪 账号</h2>
+    <div class="mine-row">
+      <div class="grow"><div class="k">照护看板（演示）</div><div class="v">未绑定时展示虚构老人张桂英的数据</div></div>
+      <a class="mine-link" href="/dashboard.html">打开 ›</a>
+    </div>
+    <button class="danger-btn" type="button" onclick="Elder.signOut()">退出登录</button>
+    <p class="card-note">退出后需要重新输入手机号登录，已经设好的提醒不会被删除。</p>
+  </section>
+</main>
+
+<div class="modal-backdrop hidden" id="contactModal" role="dialog" aria-modal="true" aria-labelledby="contactModalTitle"><div class="modal-card">
+  <button class="modal-close" type="button" onclick="closeContacts()" aria-label="关闭">×</button>
+  <h2 id="contactModalTitle">紧急联系人</h2>
+  <p>联系人 1 必填；联系人 2 可以留空。</p>
+  <div id="contactForm"></div>
+  <div class="modal-actions">
+    <button class="btn btn-outline" type="button" onclick="closeContacts()">取消</button>
+    <button class="btn btn-primary" type="button" id="contactSave" onclick="saveContacts()">保存</button>
+  </div>
+</div></div>
+
+<script src="/js/emergency.js?v=20261006a"></script>
+<script src="/js/elder.js?v=20261117a"></script>
+<script>
+var profile = null;
+var bindTimer = null;
+
+(function () {
+  if (!Elder.init('mine')) return;
+  loadProfile();
+  loadBindings();
+  initFont();
+  initTts();
+})();
+
+function syncStoredUser(fields) {
+  // 本地登录态里也留一份：聊天页的欢迎语、字号都从这里读，不同步就会「改了没生效」。
+  try {
+    var raw = localStorage.getItem(Elder.LOGIN_KEY);
+    if (!raw) return;
+    var u = JSON.parse(raw);
+    Object.assign(u, fields);
+    localStorage.setItem(Elder.LOGIN_KEY, JSON.stringify(u));
+    Elder.user = u;
+  } catch (e) {}
+}
+
+async function loadProfile() {
+  try {
+    var data = await Elder.api('/api/user/' + encodeURIComponent(Elder.user.username));
+    profile = data.user || {};
+    renderProfile();
+  } catch (e) {
+    document.getElementById('mineSub').textContent = '加载失败：' + e.message;
+  }
+}
+
+function maskPhone(p) {
+  var s = String(p || '');
+  return /^1\d{10}$/.test(s) ? s.slice(0, 3) + '****' + s.slice(7) : s;
+}
+
+function renderProfile() {
+  var u = profile || {};
+  document.getElementById('mineName').textContent = u.nickname || u.username || '—';
+  var bits = ['手机号 ' + maskPhone(u.username)];
+  if (u.age_group) bits.push(u.age_group);
+  if (u.city) bits.push(u.city);
+  document.getElementById('mineSub').textContent = bits.join(' · ');
+  renderContacts();
+  markFont(u.font_size || 24);
+}
+
+function contactRow(n, name, relation, phone) {
+  var has = name && phone;
+  return '<div class="contact-line"><div><div class="who">联系人 ' + n + '：' + Elder.esc(has ? name : '未设置')
+    + (relation ? ' <span class="rem-tag">' + Elder.esc(relation) + '</span>' : '') + '</div>'
+    + '<div class="tel">' + (has ? Elder.esc(maskPhone(phone)) : '设置后就能一键拨号') + '</div></div>'
+    + (has ? '<a class="call-btn" href="tel:' + Elder.esc(String(phone).replace(/[^\d+]/g, '')) + '">呼叫</a>'
+           : '<span class="call-btn off">未设置</span>') + '</div>';
+}
+
+function renderContacts() {
+  var u = profile || {};
+  document.getElementById('contactList').innerHTML =
+    contactRow(1, u.emergency_contact_name, u.emergency_contact_relation, u.emergency_contact_phone)
+    + contactRow(2, u.emergency_contact_2_name, u.emergency_contact_2_relation, u.emergency_contact_2_phone);
+}
+
+function contactFields(n, c) {
+  return '<section class="page-card" style="box-shadow:none;margin-top:12px;">'
+    + '<h2 style="font-size:var(--text-md);">联系人 ' + n + (n === 2 ? '（可选）' : '') + '</h2>'
+    + '<label class="field-label" for="cName' + n + '">姓名</label>'
+    + '<input class="setup-input" id="cName' + n + '" type="text" value="' + Elder.esc(c.name || '') + '" placeholder="请输入姓名">'
+    + '<label class="field-label" for="cRel' + n + '">关系</label>'
+    + '<select class="setup-input" id="cRel' + n + '"><option value="">请选择</option>'
+    + ['子女', '配偶', '亲属', '朋友', '监护人'].map(function (r) {
+        return '<option' + (c.relation === r ? ' selected' : '') + '>' + r + '</option>';
+      }).join('') + '</select>'
+    + '<label class="field-label" for="cPhone' + n + '">手机号</label>'
+    + '<input class="setup-input" id="cPhone' + n + '" type="tel" inputmode="numeric" maxlength="11" value="' + Elder.esc(c.phone || '') + '" placeholder="11 位手机号">'
+    + '</section>';
+}
+
+function openContacts() {
+  var u = profile || {};
+  document.getElementById('contactForm').innerHTML =
+    contactFields(1, { name: u.emergency_contact_name, relation: u.emergency_contact_relation, phone: u.emergency_contact_phone })
+    + contactFields(2, { name: u.emergency_contact_2_name, relation: u.emergency_contact_2_relation, phone: u.emergency_contact_2_phone });
+  document.getElementById('contactModal').classList.remove('hidden');
+}
+function closeContacts() { document.getElementById('contactModal').classList.add('hidden'); }
+
+async function saveContacts() {
+  var val = function (id) { return (document.getElementById(id).value || '').trim(); };
+  var c1 = { name: val('cName1'), relation: val('cRel1'), phone: val('cPhone1') };
+  var c2 = { name: val('cName2'), relation: val('cRel2'), phone: val('cPhone2') };
+  if (!c1.name || !/^1\d{10}$/.test(c1.phone)) return Elder.toast('请完整填写联系人 1 的姓名和 11 位手机号', 'bad');
+  if ((c2.name || c2.relation || c2.phone) && (!c2.name || !/^1\d{10}$/.test(c2.phone))) {
+    return Elder.toast('联系人 2 要么填全，要么全部留空', 'bad');
+  }
+  var btn = document.getElementById('contactSave');
+  btn.disabled = true;
+  try {
+    await Elder.api('/api/user/emergency-contacts', { method: 'POST', body: { username: Elder.user.username, contact_1: c1, contact_2: c2 } });
+    closeContacts();
+    Elder.toast('联系人已保存', 'good');
+    await loadProfile();
+  } catch (e) { Elder.toast(e.message, 'bad'); }
+  finally { btn.disabled = false; }
+}
+
+// ==================== 邀请家人 ====================
+async function issueCode() {
+  var btn = document.getElementById('bindBtn');
+  btn.disabled = true;
+  try {
+    var data = await Elder.api('/api/bind/codes', { method: 'POST', body: {} });
+    document.getElementById('bindBox').classList.remove('hidden');
+    document.getElementById('bindDigits').textContent = data.code;
+    startCountdown(data.expires_at);
+    btn.textContent = '换一个绑定码';
+  } catch (e) { Elder.toast(e.message, 'bad'); }
+  finally { btn.disabled = false; }
+}
+
+function startCountdown(expiresAt) {
+  if (bindTimer) clearInterval(bindTimer);
+  var tick = function () {
+    var left = Number(expiresAt) - Date.now();
+    var el = document.getElementById('bindTtl');
+    if (left <= 0) {
+      el.textContent = '这个码已过期，请重新生成';
+      document.getElementById('bindDigits').textContent = '------';
+      clearInterval(bindTimer); bindTimer = null;
+      return;
+    }
+    var m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
+    el.textContent = '有效期还剩 ' + m + ' 分 ' + String(s).padStart(2, '0') + ' 秒 · 只能用一次';
+  };
+  tick();
+  bindTimer = setInterval(tick, 1000);
+}
+
+async function loadBindings() {
+  try {
+    var data = await Elder.api('/api/bind/list');
+    var list = data.bindings || [];
+    document.getElementById('bindList').innerHTML = list.length
+      ? '<p class="card-note">已绑定的家人（' + list.length + '）</p>' + list.map(function (b) {
+          return '<div class="bind-item"><b>' + Elder.esc(b.nickname || b.relation || '家人') + '</b>'
+            + '<span>' + Elder.esc(b.relation || '') + ' · ' + Elder.esc(maskPhone(b.phone)) + '</span></div>';
+        }).join('') + '<p class="card-note">家人可以在看板页自己解除绑定；解除后立刻看不到您的数据。</p>'
+      : '<p class="card-note">还没有家人绑定。生成绑定码后交给家人即可。</p>';
+  } catch (e) { /* 列表加载失败不影响生成绑定码 */ }
+}
+
+// ==================== 字号 / 朗读 ====================
+function initFont() {
+  document.getElementById('fontSeg').addEventListener('click', async function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var size = Number(b.dataset.size);
+    Elder.applyFont(size);
+    markFont(size);
+    syncStoredUser({ font_size: size });
+    try {
+      await Elder.api('/api/user/settings', { method: 'POST', body: { username: Elder.user.username, font_size: size } });
+      Elder.toast('字号已保存', 'good');
+    } catch (err) { Elder.toast('本地已生效，云端保存失败：' + err.message, 'bad'); }
+  });
+}
+function markFont(size) {
+  var safe = Number(size) <= 24 ? 24 : Number(size) <= 28 ? 28 : 32;
+  document.querySelectorAll('#fontSeg button').forEach(function (b) {
+    b.classList.toggle('on', Number(b.dataset.size) === safe);
+  });
+}
+function initTts() {
+  var box = document.getElementById('ttsToggle');
+  try { box.checked = localStorage.getItem(Elder.TTS_KEY) !== '0'; } catch (e) {}
+  box.addEventListener('change', function () {
+    try { localStorage.setItem(Elder.TTS_KEY, box.checked ? '1' : '0'); } catch (e) {}
+    Elder.toast(box.checked ? '到点会朗读提醒' : '已关闭朗读，只全屏显示', 'info');
+  });
+}
+</script>
+</body></html>

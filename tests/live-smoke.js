@@ -120,8 +120,10 @@ let reminderId = '';
   reminderId = r.json.reminder.id;
 }
 {
-  const r = await api('/api/reminders', { token });
-  check('列出提醒', r.status === 200 && r.json.reminders.some((x) => x.id === reminderId));
+  const r = await api(`/api/reminders?user_id=${userId}`, { token });
+  check('列出提醒（本人 user_id）', r.status === 200 && r.json.reminders.some((x) => x.id === reminderId));
+  const pub = await api('/api/reminders', { token });
+  check('不带 user_id 只回演示数据', pub.status === 200 && !pub.json.reminders.some((x) => x.id === reminderId));
 }
 {
   const r = await api('/api/reminders/state', { method: 'POST', token, body: { id: reminderId, state: 'triggered' } });

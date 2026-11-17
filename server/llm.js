@@ -33,8 +33,12 @@ async function postChat(baseUrl, apiKey, model, messages, { maxTokens, temperatu
 
 export function createLLM(cfg) {
   const timeoutMs = cfg.llmTimeoutSeconds * 1000;
-  return async function llm(messages, purpose = 'chat') {
-    const opts = { maxTokens: cfg.llmMaxTokens, temperature: cfg.llmTemperature, timeoutMs };
+  return async function llm(messages, purpose = 'chat', overrides = {}) {
+    const opts = {
+      maxTokens: overrides.maxTokens || cfg.llmMaxTokens,
+      temperature: overrides.temperature ?? cfg.llmTemperature,
+      timeoutMs: overrides.timeoutMs || timeoutMs,
+    };
     if (cfg.llmApiKey) {
       try {
         return await postChat(cfg.llmBaseUrl, cfg.llmApiKey, cfg.llmModel, messages, opts);

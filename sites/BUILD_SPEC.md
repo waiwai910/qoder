@@ -24,8 +24,10 @@
 4. 复用本仓库代码时，`core/*.js` 为**纯 ES module、无 Node 内置依赖**，可直接打包进
    Server Functions；`server/*.js` 中除 `index.js`（HTTP 入口）、`store.js`（JSON 存储）、
    `env.js`（.env 读取）外，其余（`llm.js`/`asr.js`/`ocr.js`/`taxi.js`/`data.js`/
-   `analytics.js`/`demo-seed.js`/`multipart.js`）均为可复用逻辑，仅把 `fetch`/密钥来源
-   适配到 Sites 运行时。
+   `analytics.js`/`demo-seed.js`/`multipart.js`/`reminders.js`/`incidents.js`/`weekly.js`）
+   均为可复用逻辑，仅把 `fetch`/密钥来源适配到 Sites 运行时。
+   其中 `reminders.js`（七态状态机+云端巡检）、`incidents.js`（工单流转+心理复核）、
+   `weekly.js`（确定性事实→LLM 周报→模板兜底）为**纯函数、now 可注入**，务必原样复用。
 5. 完成后按 §12 验收清单自测，再发布并开启公开访问。
 
 ---
@@ -62,7 +64,7 @@
 ## 2. 架构总览
 
 ```
-web/（静态页：index/chat/dashboard + css/js/头像）
+web/（静态页：index/chat/care/mine/dashboard + css/js/头像）
    │  同源 fetch /api/*
    ▼
 Server Functions（实现 §6 全部路由；注入适配器调用 core/pipeline.js）
@@ -88,9 +90,12 @@ Server Functions（实现 §6 全部路由；注入适配器调用 core/pipeline
   `rag/*.json`（7 类，京剧缺失需优雅跳过）、`style/*.json`（6 类）
 - `server/`（参考实现，逻辑复用、适配器替换）：
   `llm.js` `asr.js` `ocr.js` `taxi.js` `data.js` `analytics.js` `demo-seed.js` `multipart.js`
+  `reminders.js` `incidents.js` `weekly.js`
   （`index.js`/`store.js`/`env.js` 仅作契约参考，不直接部署）
-- `web/`（静态发布）：`index.html` `chat.html` `dashboard.html` `css/` `js/` 头像
-- `tests/`（验收）：`run-all.js`（离线 78 项）`live-smoke.js` `dashboard-flow.js`
+- `web/`（静态发布）：`index.html` `chat.html` `care.html` `mine.html` `dashboard.html`
+  `css/`（含 `elder.css`）`js/`（含 `elder.js`）头像
+- `tests/`（验收）：`run-all.js`（离线 165 项，含 `care-domain.js` 照护域 87 项）
+  `live-smoke.js`（33 项）`dashboard-flow.js`（10 项）
 
 ---
 
@@ -108,13 +113,26 @@ Server Functions（实现 §6 全部路由；注入适配器调用 core/pipeline
 - `emotion_logs`：id、user_id、level、keywords(json)、user_input、ts
 - `analytics_events`：id、user_id、kind('emotion'|'incident')、username、nickname、text、
   level、keywords(json)、causes(json)、psychological_risk(json)、shadow_prediction(json)、
-  trigger_word、category、contact_name、contact_phone、level_incident、status、notified_whom、ts
-  （incident 与 emotion 共用一表，用 kind 区分；多余列可空）
+  trigger_word、category、contact_name、contact_phone、level_incident、status、notified_whom、
+  resolution_note、acknowledged_by、resolved_at(ms)、updated_at(ms)、
+  risk_review(json)、risk_reviews(json)、source_reminder_id、ts
+  （incident 与 emotion 共用一表，用 kind 区分；多余列可空。status 缺省按「待处理」对待；
+  risk_review={label,note,by,at}，risk_reviews 为历史数组）
 - `reminders`：id(pk)、user_id、title、time('HH:MM')、kind、important(bool)、state、
-  state_ts(ms)、created_by、ts(ms)
+  state_ts(ms)、created_by('elder'|'family')、repeat('once'|'3d'|'7d'|'14d'|'always')、
+  effective_from('YYYY-MM-DD')、effective_until(可空)、enabled(bool)、
+  snooze_count(int)、snooze_until(ms 可空)、timeout_minutes(int)、version(int)、ts(ms)
+- `bind_codes`：code(pk,6位数字)、elder_id、created_at(ms)、expires_at(ms,+10分钟)、
+  used_at(ms 可空)、used_by_phone　※同一老人最多 3 个活码，超出挤掉最旧
+- `bindings`：token(pk)、elder_id、phone、nickname、relation、created_at(ms)
+  ※同一老人+手机号重绑换发新 token，旧绑定删除；listBindings 绝不返回 token
+- `weekly_reports`：elder_id+week_start(联合 pk)、report_text、ai_generated(bool)、
+  facts(json)、generated_at(ms)　※同一老人同一周（周一 CST 为界）12 小时内复用缓存
 
-索引：`messages(user_id, ts)`、`analytics_events(user_id, kind, ts)`、`reminders(user_id)`。
+索引：`messages(user_id, ts)`、`analytics_events(user_id, kind, ts)`、`reminders(user_id)`、
+`bindings(elder_id)`、`weekly_reports(elder_id, week_start)`。
 `analytics_events` 保留上限 5000 行（超出删最旧），与 store.js 一致。
+`resetDemoData` 需连带清理该账号的 bind_codes/bindings/weekly_reports。
 
 ---
 
@@ -133,7 +151,13 @@ saveEmergencyLog(userId, triggerWord, text, contactName, contactPhone, ts=now)
 getEmergencyLogs(userId, limit)
 saveEmotionLog(userId, level, keywords, text, ts=now)   getEmotionLogs(userId, limit)
 saveAnalyticsEvent(event)   getAnalyticsEvents({userId,kind,since,limit})
+listIncidents(userId) / getIncident(id) / updateIncident(id, fields)
 saveReminder(r) / listReminders(userId) / allReminders()
+issueBindCode(elderId) -> {code,expires_at,ttl_minutes}
+redeemBindCode(code, phone, nickname, relation) -> {token,elder,relative} | {error}
+validateBinding(token) -> {binding,elder}|null   revokeBinding(token) -> bool
+listBindings(elderId) -> [{phone,nickname,relation,created_at}]（不含 token）
+getWeeklyReport(elderId, weekStart) / saveWeeklyReport(record)
 resetDemoData(userId)   flush()
 ```
 
@@ -143,8 +167,9 @@ resetDemoData(userId)   flush()
 
 ## 6. HTTP API 契约（Server Functions 必须实现）
 
-与 `server/index.js` 完全一致。除 `/api/health`、`/api/login`、`/api/voice-login` 外均需
-`Authorization: Bearer <token>`。响应 JSON，UTF-8。
+与 `server/index.js` 完全一致。除 `/api/health`、`/api/login`、`/api/voice-login`、
+`/api/bind/redeem` 外均需 `Authorization: Bearer <token>`（老人会话令牌**或**家属绑定令牌）。
+响应 JSON，UTF-8。
 
 - `GET /api/health` → `{status:'ok',agent:'胖墩儿'}`
 - `POST /api/login` `{username,nickname?,device_id(8..128)}` → `{user,is_new,need_emergency_setup,session_token}`
@@ -164,9 +189,38 @@ resetDemoData(userId)   flush()
 - `POST /api/ocr-chat` multipart `image,user_id` → 解释响应包 + `ocr_text`（情绪中性、不报警）
 - `POST /api/location/reverse` `{lng,lat}` → `{city,district,address,error?}`
 - `POST /api/taxi/estimate` / `POST /api/taxi/order`（滴滴 MCP，沙盒默认）
-- `GET /api/analytics/overview` → 亲属看板聚合（§9，**仅演示账号**）
-- `GET /api/reminders?user_id` / `POST /api/reminders` / `POST /api/reminders/state`
-  （state 仅允许 triggered/completed/snoozed/help_requested/missed/cancelled）
+- `POST /api/bind/redeem`（无需令牌）`{code(6位数字),phone(^1\d{10}$),nickname?,relation?}`
+  → `{token,elder{id,username,nickname},relative}`；错误 400：绑定码不存在/已过期/已被使用
+- `GET /api/bind/me`（绑定令牌）→ `{elder,relative}`；失效 401
+- `POST /api/bind/revoke`（绑定令牌）→ `{success:true}`
+- `POST /api/bind/codes`（**仅老人会话**）→ `{code,expires_at,ttl_minutes:10}`
+- `GET /api/bind/list`（**仅老人会话**）→ `{bindings}`（不含 token）
+- `GET /api/analytics/overview` → 看板聚合（§9），目标老人按下方隐私规则解析
+- `GET /api/analytics/weekly-report?force=1` → `{elder_id,week_start,report_text,ai_generated,facts,generated_at}`
+  （`server/weekly.js`：确定性事实→LLM→模板兜底；同周 12h 缓存，force=1 重生成）
+- `GET /api/incidents` → `{incidents:[{id,level,type,created_at,notified_whom,status,
+  resolution_note,acknowledged_by,resolved_at,updated_at,risk_review,source_reminder_id}]}`
+- `POST /api/incidents/status` `{id,status,note?}` → `{incident}`；
+  流转矩阵 待处理→{已确认,已解决,误报}、已确认→{已解决,误报}；终态不可变、同态幂等、备注≤500字
+- `POST /api/incidents/risk-review` `{id,label,note?}` → `{incident}`；
+  仅「心理安全风险」类可复核，label ∈ 准确/误报/继续观察，追加 risk_reviews 历史
+- `GET /api/reminders?user_id` → `{reminders}`；**先跑 sweepReminders(store, now)**（到点触发/
+  稍后到期/超时判 missed+工单防重/重复跨天重置），再按隐私规则返回目标老人的提醒
+- `POST /api/reminders` `{user_id?,title,time,kind?,important?,repeat?,effective_from?,timeout_minutes?}`
+  → `{reminder}`；normalizeCreate 校验（每天≤12 项、重要≤10 项、同时刻同名去重、
+  过去日期钳到今天、今天已过时刻顺延明天、超时钳 5～240）；created_by 本人=elder 否则=family
+- `POST /api/reminders/state` `{id,state,snooze_minutes?}` → `{reminder,incident_created}`；
+  七态状态机（TRANSITIONS 见 reminders.js）；稍后 5～60 分钟最多 3 次；
+  help_requested/missed 生成工单（source_reminder_id+category 当日防重）
+- `POST /api/reminders/update` `{id,time?,repeat?,effective_from?}` → `{reminder}`；
+  仅 ACTIONABLE_STATES（scheduled/snoozed/completed/triggered）可改；改时间后 triggered/snoozed 回 scheduled
+- `POST /api/reminders/pause` `{id,enabled}` → `{reminder}`；恢复时 cancelled 回 scheduled
+
+**隐私规则（路由层必须原样复刻，见 index.js resolveTargetElder/canManageElder）**：
+- 目标老人解析：绑定令牌→被绑定账号；老人会话显式请求自己（?user_id/elder_id=本人 id）→自己；
+  **其余一律→演示老人张桂英**。绝不因传入他人 id 就泄露数据。
+- 写操作权限：演示老人=公开演练场（任何登录访客可操作）；真实账号仅限本人或已绑定家属。
+- 老人端页面（chat/care/mine）请求提醒必须显式带 `?user_id=<本人 id>`。
 
 **chat 响应包**：`{reply, emotion{level,keywords,has_emotion,soothe_prompt?}, emergency|null,
 is_emergency, psychological_risk?}`；紧急时 `emergency` 含
@@ -181,10 +235,12 @@ is_emergency, psychological_risk?}`；紧急时 `emergency` 含
 
 建议按域拆分函数（或单入口路由分发，二者皆可，契约不变）：
 `auth`（login/voice-login/users/user/*）、`chat`（chat/history/voice-chat）、
-`vision`（asr/ocr/ocr-chat）、`geo-taxi`（location/taxi）、`care`（analytics/reminders）。
+`vision`（asr/ocr/ocr-chat）、`geo-taxi`（location/taxi）、
+`care`（bind/*、analytics/*、incidents/*、reminders/*）。
 
 - **llm 适配器**：复用 `server/llm.js` 逻辑——DeepSeek 主、DashScope qwen-plus 备、
-  都失败抛错由管线兜底。密钥从 Secrets 读。`purpose` 区分 chat/ocr。
+  都失败抛错由管线兜底。密钥从 Secrets 读。`purpose` 区分 chat/ocr/weekly-report；
+  支持按调用覆盖 `{maxTokens,timeoutMs}`（周报用 2048/60s，防止推理模型耗尽默认额度）。
 - **asr**：`server/asr.js`，DashScope `qwen3-asr-flash`（可配 `PANGDUNER_ASR_MODEL`），
   base64 `input_audio` + `asr_options.enable_itn`。
 - **ocr**：`server/ocr.js`，DashScope `qwen3-vl-plus`（可配 `PANGDUNER_OCR_MODEL`；
@@ -216,10 +272,15 @@ is_emergency, psychological_risk?}`；紧急时 `emergency` 含
 - 复用 `server/demo-seed.js`：虚构老人「张桂英」（联系人李敏/女儿/演示号 13800000000），
   14 天剧本（平稳→摔倒警报→恢复→心理高危→低落→回暖），每条消息跑**同一核心管线**生成事件。
   幂等：种子新鲜(<20h)跳过，过期仅 `resetDemoData(该账号)` 重种。
-- 复用 `server/analytics.js buildOverview(store)`：只聚合 `username==='张桂英'` 的事件。
-  **真实访客用自己账号的聊天绝不出现在看板**（已有金丝雀测试验证）。
-- 看板页 `web/dashboard.html` 自动以「亲属访客xxxx」登录（每浏览器独立账号，避免单设备互踢），
-  拉 `/api/analytics/overview` + 演示老人提醒；另含**提醒状态机互动演示**（操作访客自己的账号）。
+- 复用 `server/analytics.js buildOverview(store, elderId)`：默认（elderId=null）只聚合
+  演示老人张桂英；传入 elderId 时聚合该账号（**仅限路由层解析出的本人/已绑定账号**）。
+  **未绑定真实访客的聊天绝不出现在默认视图**（已有金丝雀测试验证）。
+- 看板页 `web/dashboard.html` 双身份：默认以「亲属访客xxxx」自动登录（每浏览器独立账号，
+  避免单设备互踢），看演示老人张桂英的数据并可操作其提醒（公开演练场）；
+  也可用老人端「我的」页生成的 **6 位绑定码**绑定自己的测试账号（`/api/bind/redeem`），
+  绑定后看板只显示该账号数据，可创建/修改/暂停提醒、处理警报（已确认/已解决/误报）、
+  复核心理警报（准确/误报/继续观察）、查看 **AI 周报**（LLM 撰写、模板兜底、12h 缓存）；
+  解除绑定即回演示视图。绑定令牌失效（401）时前端自动清除并回退访客身份。
 - 统计口径（确定性、可复算）见 `analytics.js` 头部注释：单事件分 normal75/轻55/中35/重15/emergency10；
   日分=均值；置信度按样本量；风险等级 48h 紧急→高风险、7d 中度+或连续低落≥2→关注。
 
@@ -228,7 +289,11 @@ is_emergency, psychological_risk?}`；紧急时 `emergency` 含
 ## 10. 前端适配点（web/ 已就绪，仅需确认）
 
 - `chat.js` 的 `apiBase`：localhost 走 `http://host:port`，公网走同源 `''`。Sites 同源部署无需改。
-- `dashboard.html` 已自包含（自动登录 + 单接口聚合），无需 chat.js。
+- 老人端三页 `chat.html`/`care.html`/`mine.html` 共享 `js/elder.js`（导航/提醒浮层/编辑抽屉/
+  20s 轮询）与 `css/elder.css`；提醒到点靠**页面打开时轮询 + GET 兜底巡检**，浮层 z-index 9000
+  （紧急浮层 9999 优先）；字号 24/28/32 映射 `--font-scale`，TTS 用浏览器 speechSynthesis。
+  「我的」页含紧急联系人、邀请家人（绑定码）、已绑定列表、退出登录。
+- `dashboard.html` 已自包含（访客自动登录 + 绑定令牌优先 + 单接口聚合），无需 chat.js。
 - ASR 主路径为服务端 DashScope；浏览器 Web Speech 仅作兜底（国内不稳定）。
   如需在 `chat.js _finishVoiceRecording` 失败时回退浏览器识别，属可选小改。
 - 头像等大文件可随静态包发布或放对象存储；`web/pangdun-avatar-v2.png` 约 2.2MB，
@@ -249,23 +314,29 @@ is_emergency, psychological_risk?}`；紧急时 `emergency` 含
 
 ## 12. 验收清单
 
-离线（不需要网络/密钥）：`node tests/run-all.js` → 78 项全过，
+离线（不需要网络/密钥）：`node tests/run-all.js` → **165 项**全过，
 含 14 条心理风险评测用例（H01-04 high / A01-05 attention / N01-05 normal）、
-紧急/情绪检测、管线优先级（硬规则先于 LLM、只升不降）、重试与兜底、RAG、影子模型旁路。
+紧急/情绪检测、管线优先级（硬规则先于 LLM、只升不降）、重试与兜底、RAG、影子模型旁路，
+以及照护域 87 项（`tests/care-domain.js`：提醒新建校验/七态状态机/云端巡检注入 now/
+警报流转与心理复核/周报事实·模板·LLM·缓存·兜底）。
 
-在线（部署后对公网 URL 跑）：`node tests/live-smoke.js <baseUrl>` → 32 项，
+在线（部署后对公网 URL 跑）：`node tests/live-smoke.js <baseUrl>` → **33 项**，
 含真实 LLM 对话、紧急/高危 HTTP 链路、**隐私金丝雀**、提醒状态机、语音登录。
-`node tests/dashboard-flow.js <baseUrl>` → 10 项看板流程。
+`node tests/dashboard-flow.js <baseUrl>` → **10 项**看板流程。
 
 人工：打开公网首页→登录→聊天→「我摔倒了」触发一键拨号→「我真的不想活了」触发固定安全回复→
-亲属看板见演示数据与趋势凹陷→提醒状态机可点通。全程无需说明书。
+老人端「今日照护」建提醒/处理到点浮层、「我的」生成绑定码→
+亲属看板默认见张桂英演示数据与趋势凹陷→用绑定码绑定自己的测试账号→
+看板创建提醒、处理警报、复核心理警报、查看 AI 周报→解除绑定回演示视图。全程无需说明书。
 
 ---
 
 ## 13. 已知限制与降级（如实标注，不夸大）
 
-- 无 cron：提醒用客户端定时器 + 打开页面时兜底扫描演示；原生离线 AlarmManager 不上 Sites。
+- 无 cron：提醒巡检在 GET /api/reminders 时服务端兜底执行 + 老人端页面打开时 20s 轮询；
+  页面关闭期间不会响铃（网页版如实标注），原生离线 AlarmManager 不上 Sites。
 - 无外拨：紧急联系为 `tel:` 一键拨号 + 事件记录，`call_status` 如实标 `one_tap_dial`。
 - 打车默认沙盒；真实下单需滴滴正式权限，演示不声称已真实下单。
 - ASR/OCR 依赖云端密钥；未配置时返回友好错误并引导打字/换浏览器，不崩溃。
-- 看板仅演示数据；不承诺真实多老人生产隔离（参赛演示定位）。
+- 看板默认演示数据 + 评委/家属可自助绑定测试账号体验完整闭环；
+  不承诺真实多老人生产隔离（参赛演示定位）。

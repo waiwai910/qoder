@@ -20,6 +20,9 @@ function emptyDb() {
     analyticsEvents: [],
     sessions: [],
     reminders: [],
+    bindCodes: [],
+    bindings: [],
+    weeklyReports: [],
   };
 }
 
@@ -186,6 +189,91 @@ export function createStore() {
       return db.reminders;
     },
 
+    // ---- 警报工单（存于 analyticsEvents kind=incident，core 管线写入路径不变） ----
+    getIncident(id) {
+      return db.analyticsEvents.find((e) => e.kind === 'incident' && e.id === Number(id)) || null;
+    },
+    listIncidents(userId) {
+      return db.analyticsEvents
+        .filter((e) => e.kind === 'incident' && e.user_id === Number(userId))
+        .sort((a, b) => b.ts - a.ts);
+    },
+    updateIncident(id, fields) {
+      const e = this.getIncident(id);
+      if (!e) return null;
+      Object.assign(e, fields);
+      mark();
+      return e;
+    },
+
+    // ---- 家人绑定（对齐原 api_service/binding.py：6位码/10分钟/最多3个活码） ----
+    issueBindCode(elderId, now = Date.now()) {
+      const id = Number(elderId);
+      const live = db.bindCodes.filter((c) => c.elder_id === id && !c.used_at && c.expires_at > now);
+      while (live.length >= 3) {
+        const oldest = live.shift();
+        db.bindCodes = db.bindCodes.filter((c) => c !== oldest);
+      }
+      let code;
+      do {
+        code = String(Math.floor(Math.random() * 1000000)).padStart(6, '0');
+      } while (db.bindCodes.some((c) => c.code === code && !c.used_at && c.expires_at > now));
+      const record = { code, elder_id: id, created_at: now, expires_at: now + 10 * 60000, used_at: null, used_by_phone: '' };
+      db.bindCodes.push(record);
+      mark();
+      return { code, expires_at: record.expires_at, ttl_minutes: 10 };
+    },
+    redeemBindCode(code, phone, nickname, relation, now = Date.now()) {
+      const record = db.bindCodes.find((c) => c.code === String(code || ''));
+      if (!record) return { error: '绑定码不存在' };
+      if (record.used_at) return { error: '绑定码已被使用' };
+      if (record.expires_at <= now) return { error: '绑定码已过期，请让老人重新生成' };
+      const elder = this.getUserById(record.elder_id);
+      if (!elder) return { error: '绑定的老人账号不存在' };
+      record.used_at = now;
+      record.used_by_phone = phone;
+      // 同手机号重绑换发新 token，旧设备失效（原绑定语义）
+      db.bindings = db.bindings.filter((b) => !(b.elder_id === record.elder_id && b.phone === phone));
+      const token = randomUUID().replace(/-/g, '');
+      const binding = {
+        token, elder_id: record.elder_id, phone,
+        nickname: String(nickname || '').trim(), relation: String(relation || '').trim(),
+        created_at: now,
+      };
+      db.bindings.push(binding);
+      mark();
+      return { token, elder, relative: { phone, nickname: binding.nickname, relation: binding.relation } };
+    },
+    validateBinding(token) {
+      const b = db.bindings.find((x) => x.token === token);
+      if (!b) return null;
+      const elder = this.getUserById(b.elder_id);
+      return elder ? { binding: b, elder } : null;
+    },
+    revokeBinding(token) {
+      const before = db.bindings.length;
+      db.bindings = db.bindings.filter((b) => b.token !== token);
+      mark();
+      return db.bindings.length < before;
+    },
+    listBindings(elderId) {
+      return db.bindings
+        .filter((b) => b.elder_id === Number(elderId))
+        .map((b) => ({ phone: b.phone, nickname: b.nickname, relation: b.relation, created_at: b.created_at }));
+    },
+
+    // ---- AI 周报缓存（激活原项目的 weekly_reports 死表语义） ----
+    getWeeklyReport(elderId, weekStart) {
+      return db.weeklyReports.find((w) => w.elder_id === Number(elderId) && w.week_start === weekStart) || null;
+    },
+    saveWeeklyReport(record) {
+      const i = db.weeklyReports.findIndex((w) => w.elder_id === record.elder_id && w.week_start === record.week_start);
+      if (i >= 0) db.weeklyReports[i] = record;
+      else db.weeklyReports.push(record);
+      mark();
+      return record;
+    },
+
     // ---- 演示数据重置（只允许作用于演示账号，见 demo-seed.js） ----
     resetDemoData(userId) {
       const id = Number(userId);
@@ -195,6 +283,9 @@ export function createStore() {
       db.analyticsEvents = db.analyticsEvents.filter((e) => e.user_id !== id);
       db.reminders = db.reminders.filter((r) => r.user_id !== id);
       db.sessions = db.sessions.filter((s) => s.user_id !== id);
+      db.bindCodes = db.bindCodes.filter((c) => c.elder_id !== id);
+      db.bindings = db.bindings.filter((b) => b.elder_id !== id);
+      db.weeklyReports = db.weeklyReports.filter((w) => w.elder_id !== id);
       mark();
     },
   };

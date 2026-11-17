@@ -18,16 +18,23 @@ import { createOcr } from './ocr.js';
 import { createTaxi } from './taxi.js';
 import { parseMultipart } from './multipart.js';
 import { createEngine } from '../core/pipeline.js';
-import { seedDemoData } from './demo-seed.js';
+import { seedDemoData, DEMO_USERNAME } from './demo-seed.js';
+import {
+  sweepReminders, normalizeCreate, applyTransition, incidentExistsToday,
+  saveReminderIncident, ACTIONABLE_STATES, REPEAT_MODES, dayKey, dayStart, addDays, dueTs,
+} from './reminders.js';
+import { applyStatus, applyRiskReview } from './incidents.js';
+import { generateWeeklyReport } from './weekly.js';
 
 loadEnv();
 const config = cfg();
 const store = createStore();
 const psych = loadPsychEngine();
 const shadow = loadShadowModel();
+const llm = createLLM(config);
 const engine = createEngine({
   store,
-  llm: createLLM(config),
+  llm,
   kb: loadKnowledge(),
   psych,
   shadow,
@@ -37,6 +44,13 @@ const transcribe = createAsr(config);
 const recognize = createOcr(config);
 const taxi = createTaxi(config);
 seedDemoData(store, { psych, shadow });
+
+// 云端提醒巡检（替代原生 AlarmManager + 超时闹钟）：到点触发/稍后到期/超时判 missed/跨天重置
+sweepReminders(store, Date.now());
+const sweepTimer = setInterval(() => {
+  try { sweepReminders(store, Date.now()); } catch (e) { console.warn('[胖墩儿] 提醒巡检异常:', e.message); }
+}, 30000);
+sweepTimer.unref?.();
 
 const WEB_DIR = join(PROJECT_ROOT, 'web');
 const MIME = {
@@ -133,6 +147,42 @@ function authUser(req) {
   return token ? store.validateSession(token) : null;
 }
 
+/** 家属绑定会话（/api/bind/redeem 换发的长期 token）。 */
+function authBinding(req) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  return token ? store.validateBinding(token) : null;
+}
+
+/**
+ * 看板目标老人解析（隐私边界的路由层实现）：
+ * 绑定 token → 被绑定的测试账号；老人本人会话显式请求自己 → 自己；
+ * 其余一律 → 演示老人。绝不因传入 elder_id 就泄露他人数据。
+ */
+function resolveTargetElder(url, sessionUser, bindingCtx) {
+  if (bindingCtx) return bindingCtx.elder;
+  const requested = Number(url.searchParams.get('elder_id') || url.searchParams.get('user_id') || 0);
+  if (sessionUser && requested === sessionUser.id) return sessionUser;
+  return store.getUserByUsername(DEMO_USERNAME);
+}
+
+/** 演示老人是公开演练场（任何登录访客可操作）；真实账号仅限本人或已绑定家属。 */
+function canManageElder(elder, sessionUser, bindingCtx) {
+  if (!elder) return false;
+  if (elder.is_demo) return true;
+  if (sessionUser && sessionUser.id === elder.id) return true;
+  return Boolean(bindingCtx && bindingCtx.elder.id === elder.id);
+}
+
+function actorName(elder, sessionUser, bindingCtx) {
+  if (sessionUser && sessionUser.id === elder.id) return '老人本人';
+  if (bindingCtx) {
+    const r = bindingCtx.binding;
+    return r.nickname || r.relation || '家属';
+  }
+  return '家属';
+}
+
 // ==================== 路由 ====================
 
 async function handleApi(req, res, url) {
@@ -174,9 +224,202 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { error: '没找到你的名字，请在输入框里输入名字登录', matched: false });
   }
 
-  // ---- 以下需要会话 ----
+  // ---- 家属绑定：兑换绑定码（无需会话，码本身即凭据） ----
+  if (path === '/api/bind/redeem' && method === 'POST') {
+    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
+    const code = String(body.code || '').trim();
+    const phone = String(body.phone || '').trim();
+    if (!/^\d{6}$/.test(code)) return sendJson(res, 400, { detail: '绑定码应为 6 位数字' });
+    if (!/^1\d{10}$/.test(phone)) return sendJson(res, 400, { detail: '手机号应为 11 位数字（1 开头）' });
+    const result = store.redeemBindCode(code, phone, body.nickname, body.relation);
+    if (result.error) return sendJson(res, 400, { detail: result.error });
+    return sendJson(res, 200, {
+      token: result.token,
+      elder: { id: result.elder.id, username: result.elder.username, nickname: result.elder.nickname },
+      relative: result.relative,
+    });
+  }
+
   const sessionUser = authUser(req);
+  const bindingCtx = authBinding(req);
+
+  // ---- 家属端路由（绑定 token 或访客会话均可；目标老人按隐私规则解析） ----
+  if (path === '/api/bind/me' && method === 'GET') {
+    if (!bindingCtx) return sendJson(res, 401, { detail: '绑定已失效，请重新绑定' });
+    const { binding, elder } = bindingCtx;
+    return sendJson(res, 200, {
+      elder: { id: elder.id, username: elder.username, nickname: elder.nickname },
+      relative: { phone: binding.phone, nickname: binding.nickname, relation: binding.relation },
+    });
+  }
+  if (path === '/api/bind/revoke' && method === 'POST') {
+    if (!bindingCtx) return sendJson(res, 401, { detail: '绑定已失效' });
+    store.revokeBinding(bindingCtx.binding.token);
+    return sendJson(res, 200, { success: true });
+  }
+
+  if (path === '/api/analytics/overview' && method === 'GET') {
+    if (!sessionUser && !bindingCtx) return sendJson(res, 401, { detail: '请重新登录' });
+    const target = resolveTargetElder(url, sessionUser, bindingCtx);
+    const { buildOverview } = await import('./analytics.js');
+    return sendJson(res, 200, buildOverview(store, target ? target.id : null));
+  }
+
+  if (path === '/api/analytics/weekly-report' && method === 'GET') {
+    if (!sessionUser && !bindingCtx) return sendJson(res, 401, { detail: '请重新登录' });
+    const target = resolveTargetElder(url, sessionUser, bindingCtx);
+    if (!target) return sendJson(res, 404, { detail: '演示账号不存在' });
+    const force = url.searchParams.get('force') === '1';
+    const report = await generateWeeklyReport(store, target.id, llm, { force });
+    if (report.error) return sendJson(res, 404, { detail: report.error });
+    return sendJson(res, 200, report);
+  }
+
+  if (path === '/api/incidents' && method === 'GET') {
+    if (!sessionUser && !bindingCtx) return sendJson(res, 401, { detail: '请重新登录' });
+    const target = resolveTargetElder(url, sessionUser, bindingCtx);
+    if (!target) return sendJson(res, 404, { detail: '演示账号不存在' });
+    const incidents = store.listIncidents(target.id).map((e) => ({
+      id: e.id,
+      level: e.level || '普通',
+      type: e.category || '警报',
+      created_at: new Date(e.ts).toISOString(),
+      notified_whom: e.notified_whom || e.contact_name || '',
+      status: e.status || '待处理',
+      resolution_note: e.resolution_note || '',
+      acknowledged_by: e.acknowledged_by || '',
+      resolved_at: e.resolved_at ? new Date(e.resolved_at).toISOString() : null,
+      updated_at: e.updated_at ? new Date(e.updated_at).toISOString() : null,
+      risk_review: e.risk_review || null,
+      source_reminder_id: e.source_reminder_id || null,
+    }));
+    return sendJson(res, 200, { incidents });
+  }
+
+  if (path === '/api/incidents/status' && method === 'POST') {
+    if (!sessionUser && !bindingCtx) return sendJson(res, 401, { detail: '请重新登录' });
+    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
+    const incident = store.getIncident(body.id);
+    if (!incident) return sendJson(res, 404, { detail: '警报不存在' });
+    const owner = store.getUserById(incident.user_id);
+    if (!canManageElder(owner, sessionUser, bindingCtx)) return sendJson(res, 403, { detail: '无权处理该账号的警报' });
+    const result = applyStatus(incident, { status: body.status, note: body.note, by: actorName(owner, sessionUser, bindingCtx) });
+    if (result.error) return sendJson(res, 400, { detail: result.error });
+    store.updateIncident(incident.id, result.incident);
+    return sendJson(res, 200, { incident: result.incident });
+  }
+
+  if (path === '/api/incidents/risk-review' && method === 'POST') {
+    if (!sessionUser && !bindingCtx) return sendJson(res, 401, { detail: '请重新登录' });
+    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
+    const incident = store.getIncident(body.id);
+    if (!incident) return sendJson(res, 404, { detail: '警报不存在' });
+    const owner = store.getUserById(incident.user_id);
+    if (!canManageElder(owner, sessionUser, bindingCtx)) return sendJson(res, 403, { detail: '无权复核该账号的警报' });
+    const result = applyRiskReview(incident, { label: body.label, note: body.note, by: actorName(owner, sessionUser, bindingCtx) });
+    if (result.error) return sendJson(res, 400, { detail: result.error });
+    store.updateIncident(incident.id, result.incident);
+    return sendJson(res, 200, { incident: result.incident });
+  }
+
+  if (path === '/api/reminders' && method === 'GET') {
+    if (!sessionUser && !bindingCtx) return sendJson(res, 401, { detail: '请重新登录' });
+    sweepReminders(store, Date.now());
+    const target = resolveTargetElder(url, sessionUser, bindingCtx);
+    if (!target) return sendJson(res, 404, { detail: '演示账号不存在' });
+    return sendJson(res, 200, { reminders: store.listReminders(target.id) });
+  }
+
+  if (path === '/api/reminders' && method === 'POST') {
+    if (!sessionUser && !bindingCtx) return sendJson(res, 401, { detail: '请重新登录' });
+    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
+    const targetId = Number(body.user_id || (bindingCtx ? bindingCtx.elder.id : sessionUser.id));
+    const owner = store.getUserById(targetId);
+    if (!owner) return sendJson(res, 404, { detail: '老人账号不存在' });
+    if (!canManageElder(owner, sessionUser, bindingCtx)) return sendJson(res, 403, { detail: '无权为该账号创建提醒' });
+    const createdBy = sessionUser && sessionUser.id === owner.id ? 'elder' : 'family';
+    const result = normalizeCreate(body, { existing: store.listReminders(owner.id), userId: owner.id, createdBy });
+    if (result.error) return sendJson(res, 400, { detail: result.error });
+    store.saveReminder(result.reminder);
+    return sendJson(res, 200, { reminder: result.reminder });
+  }
+
+  if (path === '/api/reminders/state' && method === 'POST') {
+    if (!sessionUser && !bindingCtx) return sendJson(res, 401, { detail: '请重新登录' });
+    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
+    const reminder = store.allReminders().find((r) => r.id === body.id);
+    if (!reminder) return sendJson(res, 404, { detail: '提醒不存在' });
+    const owner = store.getUserById(reminder.user_id);
+    if (!canManageElder(owner, sessionUser, bindingCtx)) return sendJson(res, 403, { detail: '无权操作该账号的提醒' });
+    const result = applyTransition(reminder, body.state, { snoozeMinutes: body.snooze_minutes });
+    if (result.error) return sendJson(res, 400, { detail: result.error });
+    let incidentCreated = false;
+    if (result.incident && !incidentExistsToday(store, reminder.user_id, reminder.id, result.incident.category)) {
+      saveReminderIncident(store, reminder, result.incident);
+      incidentCreated = true;
+    }
+    store.saveReminder(result.reminder);
+    return sendJson(res, 200, { reminder: result.reminder, incident_created: incidentCreated });
+  }
+
+  if (path === '/api/reminders/update' && method === 'POST') {
+    if (!sessionUser && !bindingCtx) return sendJson(res, 401, { detail: '请重新登录' });
+    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
+    const reminder = store.allReminders().find((r) => r.id === body.id);
+    if (!reminder) return sendJson(res, 404, { detail: '提醒不存在' });
+    const owner = store.getUserById(reminder.user_id);
+    if (!canManageElder(owner, sessionUser, bindingCtx)) return sendJson(res, 403, { detail: '无权修改该账号的提醒' });
+    if (!ACTIONABLE_STATES.includes(reminder.state)) return sendJson(res, 400, { detail: '当前状态不可修改' });
+    const now = Date.now();
+    const todayKey = dayKey(now);
+    if (body.time != null) {
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(body.time))) return sendJson(res, 400, { detail: '时间格式应为 HH:MM' });
+      reminder.time = String(body.time);
+    }
+    if (body.repeat != null) {
+      if (!(body.repeat in REPEAT_MODES)) return sendJson(res, 400, { detail: '重复方式不合法' });
+      reminder.repeat = body.repeat;
+    }
+    let from = String(body.effective_from || reminder.effective_from || todayKey);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || Number.isNaN(dayStart(from))) return sendJson(res, 400, { detail: '开始日期不合法' });
+    if (from < todayKey) from = todayKey;
+    if (from === todayKey && dueTs(reminder, dayStart(todayKey)) <= now) from = addDays(todayKey, 1);
+    reminder.effective_from = from;
+    const extra = REPEAT_MODES[reminder.repeat || 'always'];
+    reminder.effective_until = extra == null ? null : addDays(from, extra);
+    if (reminder.state === 'triggered' || reminder.state === 'snoozed') {
+      reminder.state = 'scheduled'; reminder.snooze_until = null;
+    }
+    reminder.state_ts = now;
+    reminder.version = (reminder.version || 1) + 1;
+    store.saveReminder(reminder);
+    return sendJson(res, 200, { reminder });
+  }
+
+  if (path === '/api/reminders/pause' && method === 'POST') {
+    if (!sessionUser && !bindingCtx) return sendJson(res, 401, { detail: '请重新登录' });
+    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
+    const reminder = store.allReminders().find((r) => r.id === body.id);
+    if (!reminder) return sendJson(res, 404, { detail: '提醒不存在' });
+    const owner = store.getUserById(reminder.user_id);
+    if (!canManageElder(owner, sessionUser, bindingCtx)) return sendJson(res, 403, { detail: '无权操作该账号的提醒' });
+    reminder.enabled = Boolean(body.enabled);
+    if (reminder.enabled && reminder.state === 'cancelled') reminder.state = 'scheduled';
+    reminder.version = (reminder.version || 1) + 1;
+    store.saveReminder(reminder);
+    return sendJson(res, 200, { reminder });
+  }
+
+  // ---- 以下需要老人端会话 ----
   if (!sessionUser) return sendJson(res, 401, { detail: '请重新登录' });
+
+  // 邀请家人：生成绑定码（仅老人本人会话）
+  if (path === '/api/bind/codes' && method === 'POST') {
+    return sendJson(res, 200, store.issueBindCode(sessionUser.id));
+  }
+  if (path === '/api/bind/list' && method === 'GET') {
+    return sendJson(res, 200, { bindings: store.listBindings(sessionUser.id) });
+  }
 
   if (path === '/api/users' && method === 'GET') {
     return sendJson(res, 200, { users: store.listUsers() });
@@ -366,45 +609,7 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, await taxi.generateRideLink(body));
   }
 
-  // ---- 亲属看板（演示数据，见 demo-seed.js；不暴露真实访客聊天） ----
-  if (path === '/api/analytics/overview' && method === 'GET') {
-    const { buildOverview } = await import('./analytics.js');
-    return sendJson(res, 200, buildOverview(store));
-  }
-
-  // ---- 照护提醒（云端演示） ----
-  if (path === '/api/reminders' && method === 'GET') {
-    const userId = Number(url.searchParams.get('user_id') || sessionUser.id);
-    return sendJson(res, 200, { reminders: store.listReminders(userId) });
-  }
-  if (path === '/api/reminders' && method === 'POST') {
-    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
-    const reminder = {
-      id: body.id || `rem-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      user_id: Number(body.user_id || sessionUser.id),
-      title: String(body.title || '').slice(0, 60),
-      time: String(body.time || '08:00'),
-      kind: String(body.kind || 'medication'),
-      important: Boolean(body.important),
-      state: 'scheduled',
-      created_by: 'family',
-      ts: Date.now(),
-    };
-    store.saveReminder(reminder);
-    return sendJson(res, 200, { reminder });
-  }
-  if (path === '/api/reminders/state' && method === 'POST') {
-    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
-    const all = store.allReminders();
-    const reminder = all.find((r) => r.id === body.id);
-    if (!reminder) return sendJson(res, 404, { detail: '提醒不存在' });
-    const allowed = ['triggered', 'completed', 'snoozed', 'help_requested', 'missed', 'cancelled'];
-    if (!allowed.includes(body.state)) return sendJson(res, 400, { detail: '非法状态' });
-    reminder.state = body.state;
-    reminder.state_ts = Date.now();
-    store.saveReminder(reminder);
-    return sendJson(res, 200, { reminder });
-  }
+  // ---- 亲属看板 / 照护提醒 / 警报处理 / 绑定：见上方家属端路由块 ----
 
   return sendJson(res, 404, { detail: '接口不存在' });
 }
