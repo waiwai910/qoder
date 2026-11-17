@@ -1,0 +1,7 @@
+.env
+node_modules/
+server/dev-db.json
+*.log
+tests/*.png
+tests/*.wav
+tests/_*.mjs

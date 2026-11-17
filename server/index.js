@@ -1,0 +1,454 @@
+/**
+ * 胖墩儿 AI 智能体 — 本地开发服务器（纯 Node，无第三方依赖）
+ * 接口契约与原版 backend/main.py 完全一致，前端 web/ 无需改动即可对接。
+ * 启动：node server/index.js   （默认端口 8765，可用 PANGDUNER_PORT 覆盖）
+ *
+ * 部署到 Qoder Sites 时，这些路由由站点 Server Functions 按同一契约实现，
+ * 见 sites/BUILD_SPEC.md。
+ */
+import http from 'node:http';
+import { readFileSync, existsSync, statSync } from 'node:fs';
+import { join, extname, normalize } from 'node:path';
+import { loadEnv, cfg, PROJECT_ROOT } from './env.js';
+import { createStore } from './store.js';
+import { createLLM } from './llm.js';
+import { loadKnowledge, loadPsychEngine, loadShadowModel } from './data.js';
+import { createAsr } from './asr.js';
+import { createOcr } from './ocr.js';
+import { createTaxi } from './taxi.js';
+import { parseMultipart } from './multipart.js';
+import { createEngine } from '../core/pipeline.js';
+import { seedDemoData } from './demo-seed.js';
+
+loadEnv();
+const config = cfg();
+const store = createStore();
+const psych = loadPsychEngine();
+const shadow = loadShadowModel();
+const engine = createEngine({
+  store,
+  llm: createLLM(config),
+  kb: loadKnowledge(),
+  psych,
+  shadow,
+  weatherCfg: config.weather,
+});
+const transcribe = createAsr(config);
+const recognize = createOcr(config);
+const taxi = createTaxi(config);
+seedDemoData(store, { psych, shadow });
+
+const WEB_DIR = join(PROJECT_ROOT, 'web');
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+};
+
+// ==================== 工具函数 ====================
+
+function sendJson(res, status, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  });
+  res.end(body);
+}
+
+function readBody(req, limit = 25 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > limit) {
+        reject(new Error('请求体过大'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+/** 将客户端位置收敛为不可执行的市/区县级上下文（移植自 main._coarse_location_instruction）。 */
+function coarseLocationInstruction(location) {
+  const clean = String(location || '').replace(/[^\u4e00-\u9fffA-Za-z0-9·\- ]/g, '').trim();
+  const parts = clean.match(/[\u4e00-\u9fffA-Za-z0-9·\- ]{1,20}?(?:特别行政区|自治区|自治州|省|市|盟|区|县|旗)/g) || [];
+  const coarse = parts.slice(0, 3).map((p) => p.trim()).join('').slice(0, 80);
+  if (!coarse) return '';
+  return (
+    `设备当前显示的粗略位置是“${coarse}”。这可能来自定位或用户手动设置，` +
+    '仅在回答当地天气、出行和生活问题时作为参考；不要声称知道具体街道、门牌或实时行踪。'
+  );
+}
+
+/** 语音登录名字匹配（移植自 user_manager.find_user_by_voice_name）。 */
+function findUserByVoiceName(text) {
+  const candidates = store.listUsers();
+  if (!candidates.length) return null;
+  const patterns = [/我是(.+?)(?:登录|$)/, /我叫(.+?)(?:登录|$)/, /(.+?)登录/];
+  let extracted = text;
+  for (const pat of patterns) {
+    const m = pat.exec(text);
+    if (m) { extracted = m[1].trim(); break; }
+  }
+  for (const c of candidates) {
+    if (c.username === extracted || c.nickname === extracted) return c;
+  }
+  for (const c of candidates) {
+    if (c.username.includes(extracted) || (c.nickname && c.nickname.includes(extracted))) return c;
+  }
+  return null;
+}
+
+function loginOrRegister(username, nickname = '') {
+  let user = store.getUserByUsername(username);
+  let isNew = false;
+  if (!user) {
+    const id = store.createUser(username, nickname || username);
+    if (id == null) return { error: '用户名创建失败，请换个名字试试' };
+    user = store.getUserById(id);
+    isNew = true;
+  }
+  const needSetup = !user.emergency_contact_name || !user.emergency_contact_phone;
+  return { user, is_new: isNew, need_emergency_setup: needSetup };
+}
+
+function authUser(req) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  return token ? store.validateSession(token) : null;
+}
+
+// ==================== 路由 ====================
+
+async function handleApi(req, res, url) {
+  const path = url.pathname;
+  const method = req.method;
+
+  if (method === 'OPTIONS') {
+    res.writeHead(204, {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    });
+    return res.end();
+  }
+
+  if (path === '/api/health') return sendJson(res, 200, { status: 'ok', agent: '胖墩儿' });
+
+  // ---- 登录（无需会话） ----
+  if (path === '/api/login' && method === 'POST') {
+    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
+    const username = String(body.username || '').trim();
+    const deviceId = String(body.device_id || '');
+    if (!username) return sendJson(res, 400, { detail: '请输入名字' });
+    if (deviceId.length < 8 || deviceId.length > 128) return sendJson(res, 400, { detail: '设备标识无效' });
+    const result = loginOrRegister(username, String(body.nickname || ''));
+    if (result.error) return sendJson(res, 400, { detail: result.error });
+    result.session_token = store.issueUserSession(result.user.id, deviceId);
+    return sendJson(res, 200, result);
+  }
+
+  if (path === '/api/voice-login' && method === 'POST') {
+    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
+    const user = findUserByVoiceName(String(body.text || ''));
+    if (user) {
+      const result = loginOrRegister(user.username);
+      result.session_token = store.issueUserSession(user.id, String(body.device_id || 'voice-device'));
+      return sendJson(res, 200, result);
+    }
+    return sendJson(res, 200, { error: '没找到你的名字，请在输入框里输入名字登录', matched: false });
+  }
+
+  // ---- 以下需要会话 ----
+  const sessionUser = authUser(req);
+  if (!sessionUser) return sendJson(res, 401, { detail: '请重新登录' });
+
+  if (path === '/api/users' && method === 'GET') {
+    return sendJson(res, 200, { users: store.listUsers() });
+  }
+
+  const userProfileMatch = /^\/api\/user\/([^/]+)$/.exec(path);
+  if (userProfileMatch && method === 'GET') {
+    const username = decodeURIComponent(userProfileMatch[1]);
+    const user = store.getUserByUsername(username);
+    if (!user) return sendJson(res, 404, { detail: '用户不存在' });
+    return sendJson(res, 200, {
+      user,
+      recent_history: store.getConversationHistory(user.id, 50),
+      recent_emotions: store.getEmotionLogs(user.id, 10),
+      recent_emergencies: store.getEmergencyLogs(user.id, 5),
+    });
+  }
+
+  if (path === '/api/user/emergency-contact' && method === 'POST') {
+    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
+    const user = store.getUserByUsername(String(body.username || ''));
+    if (!user) return sendJson(res, 404, { detail: '用户不存在' });
+    store.updateUser(user.id, {
+      emergency_contact_name: String(body.contact_name || ''),
+      emergency_contact_phone: String(body.contact_phone || ''),
+    });
+    return sendJson(res, 200, { success: true });
+  }
+
+  if (path === '/api/user/emergency-contacts' && method === 'POST') {
+    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
+    const user = store.getUserByUsername(String(body.username || ''));
+    if (!user) return sendJson(res, 404, { detail: '用户不存在' });
+    const c1 = body.contact_1 || {};
+    const c2 = body.contact_2 || {};
+    if (!String(c1.name || '').trim() || !String(c1.phone || '').trim()) {
+      return sendJson(res, 400, { detail: '联系人 1 的姓名和手机号不能为空' });
+    }
+    const updated = store.updateUser(user.id, {
+      emergency_contact_name: String(c1.name || '').trim(),
+      emergency_contact_relation: String(c1.relation || '').trim(),
+      emergency_contact_phone: String(c1.phone || '').trim(),
+      emergency_contact_2_name: String(c2.name || '').trim(),
+      emergency_contact_2_relation: String(c2.relation || '').trim(),
+      emergency_contact_2_phone: String(c2.phone || '').trim(),
+    });
+    return sendJson(res, 200, { success: true, user: updated });
+  }
+
+  if (path === '/api/user/profile' && method === 'POST') {
+    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
+    const user = store.getUserByUsername(String(body.username || ''));
+    if (!user) return sendJson(res, 404, { detail: '用户不存在' });
+    const fields = {
+      nickname: String(body.nickname || '').trim() || user.nickname,
+      age_group: String(body.age_group || '').trim(),
+      city: String(body.city || '').trim(),
+    };
+    if (body.font_size != null) fields.font_size = Math.max(18, Math.min(40, Number(body.font_size)));
+    const updated = store.updateUser(user.id, fields);
+    return sendJson(res, 200, { success: true, user: updated });
+  }
+
+  if (path === '/api/user/settings' && method === 'POST') {
+    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
+    const user = store.getUserByUsername(String(body.username || ''));
+    if (!user) return sendJson(res, 404, { detail: '用户不存在' });
+    const fields = {};
+    if (body.font_size != null) fields.font_size = Math.max(18, Math.min(40, Number(body.font_size)));
+    if (body.volume != null) fields.volume = Math.max(0.1, Math.min(1.5, Number(body.volume)));
+    store.updateUser(user.id, fields);
+    return sendJson(res, 200, { success: true });
+  }
+
+  // ---- 对话 ----
+  if (path === '/api/chat' && method === 'POST') {
+    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
+    const message = String(body.message || '').trim();
+    if (!message) return sendJson(res, 400, { detail: '消息不能为空' });
+    if (message.length > 1000) return sendJson(res, 400, { detail: '消息过长' });
+    const result = await engine.chat(
+      Number(body.user_id),
+      message,
+      coarseLocationInstruction(String(body.location || '').slice(0, 80)),
+    );
+    return sendJson(res, 200, result);
+  }
+
+  if (path === '/api/chat/history' && method === 'GET') {
+    const userId = Number(url.searchParams.get('user_id'));
+    const limit = Number(url.searchParams.get('limit') || 20);
+    return sendJson(res, 200, { history: store.getChatHistory(userId, limit) });
+  }
+
+  const historyMatch = /^\/api\/history\/(\d+)$/.exec(path);
+  if (historyMatch && method === 'GET') {
+    const limit = Number(url.searchParams.get('limit') || 50);
+    return sendJson(res, 200, { history: store.getConversationHistory(Number(historyMatch[1]), limit) });
+  }
+
+  const emotionLogMatch = /^\/api\/emotion-log\/(\d+)$/.exec(path);
+  if (emotionLogMatch && method === 'GET') {
+    const limit = Number(url.searchParams.get('limit') || 30);
+    return sendJson(res, 200, { logs: store.getEmotionLogs(Number(emotionLogMatch[1]), limit) });
+  }
+
+  const emergencyLogMatch = /^\/api\/emergency-log\/(\d+)$/.exec(path);
+  if (emergencyLogMatch && method === 'GET') {
+    const limit = Number(url.searchParams.get('limit') || 10);
+    return sendJson(res, 200, { logs: store.getEmergencyLogs(Number(emergencyLogMatch[1]), limit) });
+  }
+
+  // ---- 语音识别 / 语音对话 ----
+  if (path === '/api/asr' && method === 'POST') {
+    const buf = await readBody(req);
+    const parts = parseMultipart(buf, req.headers['content-type']);
+    const audio = parts.find((p) => p.name === 'audio');
+    if (!audio || !audio.filename) return sendJson(res, 400, { detail: '未收到音频文件' });
+    if (audio.data.length < 100) return sendJson(res, 400, { detail: '音频数据为空或太短' });
+    return sendJson(res, 200, await transcribe(audio.data));
+  }
+
+  if (path === '/api/voice-chat' && method === 'POST') {
+    const buf = await readBody(req);
+    const parts = parseMultipart(buf, req.headers['content-type']);
+    const audio = parts.find((p) => p.name === 'audio');
+    const userIdPart = parts.find((p) => p.name === 'user_id');
+    const locationPart = parts.find((p) => p.name === 'location');
+    if (!audio) return sendJson(res, 400, { detail: '未收到音频文件' });
+    const asr = await transcribe(audio.data);
+    if (!asr.text) {
+      return sendJson(res, 200, { reply: asr.error || '胖墩儿没听清楚，你再说一遍好不好？', is_emergency: false, asr_text: '' });
+    }
+    const result = await engine.chat(
+      Number(userIdPart?.data.toString('utf-8') || 0),
+      asr.text,
+      coarseLocationInstruction(locationPart?.data.toString('utf-8') || ''),
+    );
+    result.asr_text = asr.text;
+    return sendJson(res, 200, result);
+  }
+
+  // ---- 拍照识字 ----
+  if (path === '/api/ocr' && method === 'POST') {
+    const buf = await readBody(req);
+    const parts = parseMultipart(buf, req.headers['content-type']);
+    const image = parts.find((p) => p.name === 'image');
+    if (!image) return sendJson(res, 400, { detail: '未收到图片' });
+    const result = await recognize(image.data, image.contentType || 'image/jpeg');
+    return sendJson(res, 200, result);
+  }
+
+  if (path === '/api/ocr-chat' && method === 'POST') {
+    const buf = await readBody(req);
+    const parts = parseMultipart(buf, req.headers['content-type']);
+    const image = parts.find((p) => p.name === 'image');
+    const userIdPart = parts.find((p) => p.name === 'user_id');
+    if (!image) return sendJson(res, 400, { detail: '未收到图片' });
+    const ocr = await recognize(image.data, image.contentType || 'image/jpeg');
+    if (!ocr.text) {
+      return sendJson(res, 200, {
+        reply: '这张图片里没有认出清楚的文字，要不换个角度再拍一张？',
+        ocr_text: '',
+        emotion: { level: 'normal', keywords: [], has_emotion: false },
+        emergency: null,
+        is_emergency: false,
+      });
+    }
+    const result = await engine.explainOcrText(Number(userIdPart?.data.toString('utf-8') || 0), ocr.text);
+    result.ocr_text = ocr.text;
+    return sendJson(res, 200, result);
+  }
+
+  // ---- 位置 / 打车 ----
+  if (path === '/api/location/reverse' && method === 'POST') {
+    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
+    return sendJson(res, 200, await taxi.reverseGeocode(String(body.lng || ''), String(body.lat || '')));
+  }
+
+  if (path === '/api/taxi/estimate' && method === 'POST') {
+    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
+    return sendJson(res, 200, await taxi.estimateRide(body));
+  }
+
+  if (path === '/api/taxi/order' && method === 'POST') {
+    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
+    return sendJson(res, 200, await taxi.generateRideLink(body));
+  }
+
+  // ---- 亲属看板（演示数据，见 demo-seed.js；不暴露真实访客聊天） ----
+  if (path === '/api/analytics/overview' && method === 'GET') {
+    const { buildOverview } = await import('./analytics.js');
+    return sendJson(res, 200, buildOverview(store));
+  }
+
+  // ---- 照护提醒（云端演示） ----
+  if (path === '/api/reminders' && method === 'GET') {
+    const userId = Number(url.searchParams.get('user_id') || sessionUser.id);
+    return sendJson(res, 200, { reminders: store.listReminders(userId) });
+  }
+  if (path === '/api/reminders' && method === 'POST') {
+    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
+    const reminder = {
+      id: body.id || `rem-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      user_id: Number(body.user_id || sessionUser.id),
+      title: String(body.title || '').slice(0, 60),
+      time: String(body.time || '08:00'),
+      kind: String(body.kind || 'medication'),
+      important: Boolean(body.important),
+      state: 'scheduled',
+      created_by: 'family',
+      ts: Date.now(),
+    };
+    store.saveReminder(reminder);
+    return sendJson(res, 200, { reminder });
+  }
+  if (path === '/api/reminders/state' && method === 'POST') {
+    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
+    const all = store.allReminders();
+    const reminder = all.find((r) => r.id === body.id);
+    if (!reminder) return sendJson(res, 404, { detail: '提醒不存在' });
+    const allowed = ['triggered', 'completed', 'snoozed', 'help_requested', 'missed', 'cancelled'];
+    if (!allowed.includes(body.state)) return sendJson(res, 400, { detail: '非法状态' });
+    reminder.state = body.state;
+    reminder.state_ts = Date.now();
+    store.saveReminder(reminder);
+    return sendJson(res, 200, { reminder });
+  }
+
+  return sendJson(res, 404, { detail: '接口不存在' });
+}
+
+// ==================== 静态文件 ====================
+
+function serveStatic(req, res, url) {
+  let pathname = decodeURIComponent(url.pathname);
+  if (pathname === '/') pathname = '/index.html';
+  const filePath = normalize(join(WEB_DIR, pathname));
+  if (!filePath.startsWith(WEB_DIR) || !existsSync(filePath) || !statSync(filePath).isFile()) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('404 Not Found');
+  }
+  const ext = extname(filePath).toLowerCase();
+  const isHtml = ext === '.html';
+  res.writeHead(200, {
+    'Content-Type': MIME[ext] || 'application/octet-stream',
+    'Cache-Control': isHtml ? 'no-cache' : 'public, max-age=3600',
+  });
+  res.end(readFileSync(filePath));
+}
+
+// ==================== 启动 ====================
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    if (url.pathname.startsWith('/api/')) {
+      await handleApi(req, res, url);
+    } else {
+      serveStatic(req, res, url);
+    }
+  } catch (e) {
+    console.error('[胖墩儿] 请求处理异常:', e);
+    if (!res.headersSent) sendJson(res, 500, { detail: '服务内部错误' });
+    else res.end();
+  }
+});
+
+server.listen(config.port, () => {
+  console.log(`[胖墩儿] 服务已启动: http://localhost:${config.port}`);
+  console.log(`[胖墩儿] LLM: ${config.llmApiKey ? config.llmModel : '未配置（将使用兜底回复）'}`);
+  console.log(`[胖墩儿] 天气: ${config.weather.apiKey ? '和风天气' : config.weather.amapKey ? '高德天气' : '未配置'}`);
+  console.log(`[胖墩儿] ASR/OCR: ${config.dashscopeApiKey ? 'DashScope 云端' : '未配置'}`);
+  console.log(`[胖墩儿] 打车: ${config.didiMcpKey ? (config.didiSandbox ? '滴滴沙盒' : '滴滴真实') : '未配置'}`);
+});
