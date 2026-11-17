@@ -1,0 +1,130 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><meta name="theme-color" content="#F7F4EE">
+<title>胖墩儿 — 今日照护</title>
+<link rel="stylesheet" href="/css/style.css?v=20261004b"><link rel="stylesheet" href="/css/elder.css?v=20261117a"></head>
+<body>
+<header class="top-bar simple">
+  <div class="brand" aria-label="胖墩儿，今日照护"><img class="brand-avatar" src="/pangdun-avatar-v2.png" alt="胖墩儿头像"><div class="brand-copy"><div class="brand-name">今日照护</div><div class="brand-status"><span class="online-dot"></span>胖墩儿帮您记着</div></div></div>
+  <div class="today-date"><strong id="todayDate"></strong><span id="todayWeekday"></span></div>
+</header>
+
+<main class="elder-page">
+  <section class="care-hero">
+    <img src="/pangdun-avatar-v2.png" alt="胖墩儿">
+    <div class="hero-copy">
+      <h1 id="careGreeting">正在加载今天的安排…</h1>
+      <p id="careSub">提醒到点会全屏出现并朗读，确认后才停止。</p>
+    </div>
+  </section>
+
+  <div class="care-counts">
+    <div class="care-count warn"><b id="cntPending">0</b><span>待提醒</span></div>
+    <div class="care-count"><b id="cntWaiting">0</b><span>等您确认</span></div>
+    <div class="care-count good"><b id="cntDone">0</b><span>今天已完成</span></div>
+  </div>
+
+  <section class="page-card">
+    <h2>⏰ 今天的提醒 <small id="remCount"></small></h2>
+    <div class="rem-list" id="remList"><div class="empty-line">正在加载…</div></div>
+    <div class="care-add">
+      <button class="imp" type="button" onclick="Elder.openEditor({important:true})">＋ 添加重要事项</button>
+      <button class="gen" type="button" onclick="Elder.openEditor({important:false})">＋ 添加一般事项</button>
+    </div>
+    <p class="card-note">提醒只能由您或家人明确设置，胖墩儿不会自己添加或修改。每天最多 12 项，其中重要事项最多 10 项；同一时刻只能有一件事。</p>
+  </section>
+
+  <section class="page-card hidden" id="laterCard">
+    <h2>🗓 还没开始 <small>到了开始日期会自动出现</small></h2>
+    <div class="rem-list" id="laterList"></div>
+  </section>
+
+  <section class="page-card hidden" id="inactiveCard">
+    <h2>⏸ 已暂停 / 已结束 <small>点开可以恢复</small></h2>
+    <div class="rem-list" id="inactiveList"></div>
+  </section>
+
+  <section class="page-card">
+    <h2>🛟 需要人帮忙的时候</h2>
+    <p class="card-note">到点提醒里点「需要帮助」，家人会在照护看板上收到求助；身体不舒服、摔倒了，直接回聊天页说一句话，或点「帮我打电话」一键拨给紧急联系人。</p>
+    <div class="care-add">
+      <button class="gen" type="button" onclick="location.href='/chat.html'">回到聊天</button>
+      <button class="gen" type="button" onclick="location.href='/mine.html'">紧急联系人 / 邀请家人</button>
+    </div>
+  </section>
+</main>
+
+<script src="/js/elder.js?v=20261117a"></script>
+<script>
+(function () {
+  if (!Elder.init('care')) return;
+  Elder.onRemindersChange = render;
+  Elder.loadReminders().then(render).catch(function (e) {
+    document.getElementById('remList').innerHTML = '<div class="empty-line">加载失败：' + Elder.esc(e.message) + '</div>';
+  });
+  document.getElementById('remList').addEventListener('click', onPick);
+  document.getElementById('laterList').addEventListener('click', onPick);
+  document.getElementById('inactiveList').addEventListener('click', onPick);
+  function onPick(e) {
+    const b = e.target.closest('.rem-item');
+    if (b) Elder.openSheet(b.dataset.id);
+  }
+
+  function activeToday(r) {
+    if (r.enabled === false) return false;
+    const key = Elder.todayKey();
+    const from = r.effective_from || Elder.todayKey();
+    return key >= from && (r.effective_until == null || key <= r.effective_until);
+  }
+
+  function item(r) {
+    const st = Elder.displayState(r);
+    const tags = [];
+    if (r.important) tags.push('<span class="rem-tag imp">★ 重要</span>');
+    tags.push('<span class="rem-tag">' + Elder.esc(Elder.KIND_LABELS[r.kind] || '提醒') + '</span>');
+    tags.push('<span class="rem-tag">' + Elder.esc(Elder.sourceLabel(r)) + '</span>');
+    tags.push('<span class="rem-tag">' + Elder.esc(Elder.repeatText(r)) + '</span>');
+    if (st === 'snoozed' && r.snooze_until) tags.push('<span class="rem-tag">' + Elder.fmtClock(r.snooze_until) + ' 再提醒</span>');
+    const dim = ['paused', 'ended', 'cancelled', 'completed', 'missed', 'help_requested'].includes(st) ? ' dim' : '';
+    return '<button class="rem-item' + (r.important ? ' important' : '') + dim + '" type="button" data-id="' + Elder.esc(r.id) + '">'
+      + '<span class="rem-time">' + Elder.esc(r.time) + '</span>'
+      + '<span class="rem-main"><span class="rem-title">' + Elder.esc(r.title) + '</span>'
+      + '<span class="rem-tags">' + tags.join('') + '</span></span>'
+      + '<span class="rem-state ' + st + '">' + Elder.esc(Elder.stateLabel(r)) + '</span></button>';
+  }
+
+  function render(list) {
+    const all = list || [];
+    const key = Elder.todayKey();
+    const today = all.filter(activeToday).sort(function (a, b) { return String(a.time).localeCompare(String(b.time)); });
+    const later = all.filter(function (r) { return r.enabled !== false && (r.effective_from || key) > key; })
+      .sort(function (a, b) { return String(a.effective_from).localeCompare(String(b.effective_from)) || String(a.time).localeCompare(String(b.time)); });
+    const inactive = all.filter(function (r) { return r.enabled === false || Elder.displayState(r) === 'ended' || r.state === 'cancelled'; });
+
+    document.getElementById('cntPending').textContent = today.filter(function (r) { return r.state === 'scheduled'; }).length;
+    document.getElementById('cntWaiting').textContent = today.filter(function (r) { return r.state === 'triggered' || r.state === 'snoozed'; }).length;
+    document.getElementById('cntDone').textContent = today.filter(function (r) { return r.state === 'completed'; }).length;
+    document.getElementById('remCount').textContent = today.length ? '共 ' + today.length + ' 项' : '';
+
+    const name = (Elder.user && (Elder.user.nickname || Elder.user.username)) || '您';
+    const waiting = today.filter(function (r) { return r.state === 'triggered'; }).length;
+    document.getElementById('careGreeting').textContent = waiting
+      ? name + '，有 ' + waiting + ' 件事正等您确认'
+      : (today.length ? name + '，今天有 ' + today.length + ' 件事要记得' : name + '，今天没有安排');
+    document.getElementById('careSub').textContent = today.length
+      ? '点一下任意提醒，可以确认完成、稍后再提醒，或请家人帮忙。'
+      : '想记点什么，点下面的「添加重要事项」或「添加一般事项」。';
+
+    document.getElementById('remList').innerHTML = today.length
+      ? today.map(item).join('')
+      : '<div class="empty-line">今天还没有提醒。加一件试试，比如「吃降压药」。</div>';
+
+    const laterCard = document.getElementById('laterCard');
+    laterCard.classList.toggle('hidden', !later.length);
+    document.getElementById('laterList').innerHTML = later.map(item).join('');
+    const inactiveCard = document.getElementById('inactiveCard');
+    inactiveCard.classList.toggle('hidden', !inactive.length);
+    document.getElementById('inactiveList').innerHTML = inactive.map(item).join('');
+  }
+})();
+</script>
+</body></html>

@@ -1,8 +1,9 @@
 /**
- * 亲属看板聚合（演示版）。
+ * 亲属看板聚合。
  *
- * 隐私边界：只聚合 demo-seed.js 种下的虚构老人「张桂英」的事件，
- * 真实访客用自己账号聊天的内容永远不会出现在这里。
+ * 隐私边界：默认只聚合 demo-seed.js 种下的虚构老人「张桂英」；
+ * 传入 elderId 时（仅限已绑定测试账号或本人会话，路由层校验），
+ * 聚合该账号自己的数据。未绑定的真实访客聊天永远不会出现在默认视图。
  *
  * 统计口径（确定性规则，可解释、可复算，Sites 版按同一口径实现）：
  * - 单条情绪事件分值：normal=75 / 轻度=55 / 中度=35 / 重度=15 / emergency=10
@@ -54,9 +55,13 @@ function emptyOverview() {
   };
 }
 
-export function buildOverview(store) {
-  const demo = store.getUserByUsername(DEMO_USERNAME);
-  if (!demo) return emptyOverview();
+export function buildOverview(store, elderId = null) {
+  const elder0 = elderId != null ? store.getUserById(elderId) : store.getUserByUsername(DEMO_USERNAME);
+  if (!elder0) return emptyOverview();
+  const isDemo = Boolean(elder0.is_demo);
+  const demoNote = isDemo
+    ? '本页为演示数据，展示虚构老人「张桂英」的照护记录，不包含任何真实访客的聊天。'
+    : '本页展示您绑定的测试账号的实时照护数据，仅绑定者可见；解除绑定后回到演示视图。';
 
   const now = Date.now();
   const todayKey = dayKey(now);
@@ -64,10 +69,10 @@ export function buildOverview(store) {
   const weekSince = todayStart - 6 * DAY_MS;
   const fortnightSince = todayStart - 13 * DAY_MS;
 
-  const events = store.getAnalyticsEvents({ userId: demo.id, limit: 5000 });
+  const events = store.getAnalyticsEvents({ userId: elder0.id, limit: 5000 });
   const emotionEvents = events.filter((e) => e.kind === 'emotion');
   const incidentEvents = events.filter((e) => e.kind === 'incident');
-  const messages = store.getConversationHistory(demo.id, 2000);
+  const messages = store.getConversationHistory(elder0.id, 2000);
   const userMessages = messages.filter((m) => m.role === 'user');
 
   // ---- 每日趋势（近 30 天，只保留有样本的日期） ----
@@ -120,11 +125,18 @@ export function buildOverview(store) {
     .slice()
     .sort((a, b) => b.ts - a.ts)
     .map((e) => ({
+      id: e.id,
       level: e.level || (EMERGENCY_CATEGORIES.has(e.category) ? '紧急' : '普通'),
       type: e.category || '警报',
       created_at: iso(e.ts),
       notified_whom: e.notified_whom || e.contact_name || '',
       status: e.status || '待处理',
+      resolution_note: e.resolution_note || '',
+      acknowledged_by: e.acknowledged_by || '',
+      resolved_at: e.resolved_at ? iso(e.resolved_at) : null,
+      updated_at: e.updated_at ? iso(e.updated_at) : null,
+      risk_review: e.risk_review || null,
+      source_reminder_id: e.source_reminder_id || null,
     }));
   const monthSince = todayStart - 29 * DAY_MS;
   const pendingIncidents = incidents.filter((i) => i.status === '待处理').length;
@@ -169,19 +181,19 @@ export function buildOverview(store) {
   // ---- 老人卡片 ----
   const lastChatTs = userMessages.length ? userMessages[userMessages.length - 1].ts : null;
   const elder = {
-    id: demo.id,
-    username: demo.username,
-    nickname: demo.nickname || demo.username,
+    id: elder0.id,
+    username: elder0.username,
+    nickname: elder0.nickname || elder0.username,
     risk_level: riskLevel,
     device_online: lastChatTs != null && now - lastChatTs < DAY_MS,
     last_chat_at: lastChatTs ? iso(lastChatTs) : null,
     today_status: todayStatus,
-    is_demo: true,
+    is_demo: isDemo,
   };
 
   return {
-    demo: true,
-    demo_note: '本页为演示数据，展示虚构老人「张桂英」的照护记录，不包含任何真实访客的聊天。',
+    demo: isDemo,
+    demo_note: demoNote,
     elder,
     today_score: todayScore,
     today_sample_count: todayCount,

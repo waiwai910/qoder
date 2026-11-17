@@ -126,13 +126,23 @@ export function seedDemoData(store, { psych, shadow } = {}) {
       level = 'emergency';
       keywords = [emergency.trigger_word];
       reply = buildEmergencyResponse(user, emergency).reply;
-      incident = { category: emergency.category, trigger_word: emergency.trigger_word, level: '紧急', status: '已处理' };
+      incident = {
+        category: emergency.category, trigger_word: emergency.trigger_word, level: '紧急', status: '已解决',
+        resolution_note: '女儿已赶到并陪老人就医，确认无骨折，老人平安。',
+        acknowledged_by: notifiedWhom, resolved_at: ts + 40 * 60000, updated_at: ts + 40 * 60000,
+      };
       store.saveEmergencyLog(user.id, emergency.trigger_word, text, CONTACT.name, CONTACT.phone, ts);
     } else if (risk.is_high_risk) {
       level = 'emergency';
       keywords = risk.matched_phrases;
       reply = psych.buildHighRiskResponse(user, risk).reply;
-      incident = { category: '心理安全风险', trigger_word: risk.matched_phrase, level: '紧急', status: '已处理', psychological_risk: risk };
+      incident = {
+        category: '心理安全风险', trigger_word: risk.matched_phrase, level: '紧急', status: '已解决',
+        resolution_note: '女儿当晚电话安抚半小时，老人情绪平复，约定每天通话。',
+        acknowledged_by: notifiedWhom, resolved_at: ts + 35 * 60000, updated_at: ts + 35 * 60000,
+        risk_review: { label: '准确', note: '确为消极表达，非误报；已电话确认并持续观察。', by: notifiedWhom, at: ts + 35 * 60000 },
+        psychological_risk: risk,
+      };
       store.saveEmergencyLog(user.id, risk.matched_phrase, text, CONTACT.name, CONTACT.phone, ts);
     } else if (emotion.level === '中度' || emotion.level === '重度') {
       store.saveEmotionLog(user.id, emotion.level, emotion.keywords, text, ts);
@@ -169,6 +179,11 @@ export function seedDemoData(store, { psych, shadow } = {}) {
         level: incident.level,
         status: incident.status,
         notified_whom: notifiedWhom,
+        resolution_note: incident.resolution_note || '',
+        acknowledged_by: incident.acknowledged_by || '',
+        resolved_at: incident.resolved_at || null,
+        updated_at: incident.updated_at || null,
+        risk_review: incident.risk_review || null,
         psychological_risk: incident.psychological_risk || null,
         shadow_prediction: shadowPrediction || null,
         ts,
@@ -196,6 +211,7 @@ export function seedDemoData(store, { psych, shadow } = {}) {
 
   // 照护提醒（亲属端设置；状态机语义见 reference/docs/reminder-domain.md）。
   const today8 = dayStartTs(now) + 8 * 3600000;
+  const seedFrom = new Date(now - 6 * DAY_MS + CST_OFFSET_MS).toISOString().slice(0, 10);
   const reminders = [
     { id: 'rem-demo-med', title: '吃降压药', time: '08:00', kind: 'medication', important: true, state: 'completed', state_ts: today8 + 5 * 60000 },
     { id: 'rem-demo-walk', title: '出门散步晒太阳', time: '16:00', kind: 'activity', important: false, state: 'scheduled' },
@@ -203,7 +219,11 @@ export function seedDemoData(store, { psych, shadow } = {}) {
     { id: 'rem-demo-call', title: '给闺女打个电话', time: '19:00', kind: 'family_call', important: false, state: 'scheduled' },
   ];
   for (const r of reminders) {
-    store.saveReminder({ ...r, user_id: user.id, created_by: 'family', ts: now - 6 * DAY_MS });
+    store.saveReminder({
+      ...r, user_id: user.id, created_by: 'family', ts: now - 6 * DAY_MS,
+      repeat: 'always', effective_from: seedFrom, effective_until: null,
+      enabled: true, snooze_count: 0, snooze_until: null, timeout_minutes: 30, version: 1,
+    });
   }
 
   store.flush();
