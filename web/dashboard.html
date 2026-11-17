@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#f4f5f7">
+<title>胖墩儿 · 亲属端（演示）</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --ink: #1f2933; --ink2: #6b7280;
+    --line: #e5e7eb; --primary: #f59e0b; --good: #16a34a; --warn: #f59e0b;
+    --bad: #dc2626; --info: #2563eb;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    background: var(--bg); color: var(--ink); line-height: 1.5; -webkit-font-smoothing: antialiased; }
+
+  .topbar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 12px;
+    padding: 12px 20px; background: var(--card); border-bottom: 1px solid var(--line); }
+  .topbar .logo { font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .topbar .logo .panda { font-size: 26px; }
+  .topbar .spacer { flex: 1; }
+  .topbar a.back { font-size: 14px; color: var(--info); text-decoration: none; border: 1px solid var(--line);
+    padding: 6px 14px; border-radius: 8px; }
+  .topbar a.back:hover { background: #f9fafb; }
+  .topbar .refresh { border: 1px solid var(--line); background: #fff; border-radius: 8px;
+    width: 36px; height: 36px; cursor: pointer; font-size: 16px; color: var(--ink2); }
+  .topbar .refresh:hover { background: #f9fafb; }
+
+  .container { max-width: 1080px; margin: 0 auto; padding: 16px 16px 40px; }
+
+  .demo-banner { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; border-radius: 10px;
+    padding: 10px 16px; font-size: 13px; margin-bottom: 14px; display: flex; gap: 8px; align-items: flex-start; }
+  .demo-banner .ico { font-size: 15px; }
+
+  .elder-card { background: var(--card); border-radius: 14px; padding: 18px 20px; display: flex;
+    align-items: center; gap: 16px; flex-wrap: wrap; border: 1px solid var(--line); margin-bottom: 14px; }
+  .elder-avatar { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; }
+  .elder-name { font-size: 22px; font-weight: 700; }
+  .elder-sub { color: var(--ink2); font-size: 13px; margin-top: 2px; }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .badge.normal { background: #dcfce7; color: #166534; }
+  .badge.attention { background: #fef3c7; color: #92400e; }
+  .badge.risk { background: #fee2e2; color: #991b1b; }
+  .badge.online { background: #dcfce7; color: #166534; }
+  .badge.offline { background: #e5e7eb; color: #4b5563; }
+  .elder-status { margin-left: auto; text-align: right; }
+  .today-status { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+
+  .stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .stat .label { font-size: 12px; color: var(--ink2); margin-bottom: 6px; }
+  .stat .value { font-size: 26px; font-weight: 700; }
+  .stat .hint { font-size: 11px; color: var(--ink2); margin-top: 2px; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin-bottom: 14px; }
+  .card h2 { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+  .card .empty { color: var(--ink2); font-size: 13px; padding: 12px 0; text-align: center; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 720px) { .two-col { grid-template-columns: 1fr; } }
+
+  .ev { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .ev:last-child { border-bottom: none; }
+  .ev-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+  .ev-time { font-size: 12px; color: var(--ink2); }
+  .ev-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tag { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: #f3f4f6; color: #374151; }
+  .ev-evidence { font-size: 13px; color: var(--ink2); margin-top: 2px; }
+  .ev-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin-top: 6px; }
+  .ev-bar .pos { background: var(--good); } .ev-bar .neu { background: #d1d5db; } .ev-bar .neg { background: var(--bad); }
+
+  .kw-wrap { display: flex; flex-wrap: wrap; gap: 8px; }
+  .kw { font-size: 13px; padding: 4px 12px; border-radius: 999px; }
+  .kw.neg { background: #fee2e2; color: #991b1b; } .kw.pos { background: #dcfce7; color: #166534; }
+  .kw.neu { background: #f3f4f6; color: #374151; }
+  .kw .cnt { opacity: .6; font-size: 11px; margin-left: 4px; }
+
+  .inc { padding: 10px 0; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+  .inc:last-child { border-bottom: none; }
+  .inc-level { font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
+  .inc-level.urgent { background: #dc2626; color: #fff; } .inc-level.normal { background: #f3f4f6; color: #374151; }
+  .inc-body { flex: 1; } .inc-type { font-size: 14px; font-weight: 600; }
+  .inc-meta { font-size: 12px; color: var(--ink2); } .inc-status { font-size: 12px; color: var(--ink2); white-space: nowrap; }
+
+  /* 提醒 */
+  .rem { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .rem:last-child { border-bottom: none; }
+  .rem-time { font-size: 15px; font-weight: 700; color: var(--ink); min-width: 52px; }
+  .rem-body { flex: 1; } .rem-title { font-size: 14px; font-weight: 600; }
+  .rem-kind { font-size: 12px; color: var(--ink2); }
+  .rem-state { font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
+  .st-scheduled { background: #e0e7ff; color: #3730a3; } .st-triggered { background: #fef3c7; color: #92400e; }
+  .st-completed { background: #dcfce7; color: #166534; } .st-snoozed { background: #f3f4f6; color: #374151; }
+  .st-help_requested { background: #fee2e2; color: #991b1b; } .st-missed { background: #fee2e2; color: #991b1b; }
+  .st-cancelled { background: #f3f4f6; color: #9ca3af; }
+  .imp-dot { color: var(--bad); font-size: 12px; }
+
+  .playground { border-top: 1px dashed var(--line); margin-top: 14px; padding-top: 14px; }
+  .playground h3 { font-size: 13px; color: var(--ink2); margin-bottom: 10px; font-weight: 600; }
+  .pg-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .pg-state { font-size: 14px; font-weight: 700; padding: 4px 14px; border-radius: 999px; }
+  .pg-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pg-btns button { font-size: 13px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line);
+    background: #fff; cursor: pointer; color: var(--ink); }
+  .pg-btns button:hover:not(:disabled) { background: #f9fafb; border-color: #d1d5db; }
+  .pg-btns button:disabled { opacity: .4; cursor: not-allowed; }
+  .pg-btns button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .pg-note { font-size: 12px; color: var(--ink2); margin-top: 8px; }
+  .pg-diagram { font-size: 12px; color: var(--ink2); background: #f9fafb; border-radius: 8px; padding: 10px 12px;
+    margin-top: 10px; font-family: ui-monospace, monospace; line-height: 1.7; }
+
+  #err { display: none; background: #fee2e2; color: #991b1b; border: 1px solid #fecaca;
+    padding: 12px 16px; border-radius: 10px; margin-bottom: 14px; font-size: 13px; }
+  .score-chart { width: 100%; }
+  .loading { text-align: center; color: var(--ink2); padding: 40px 0; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo"><span class="panda">🐼</span><span>胖墩儿 · 亲属端</span></div>
+  <div class="spacer"></div>
+  <a class="back" href="/chat.html">← 回到老人端</a>
+  <button class="refresh" onclick="loadAll()" title="刷新">↻</button>
+</div>
+
+<div class="container">
+  <div id="err"></div>
+  <div class="demo-banner"><span class="ico">ℹ️</span><span id="demoNote">本页为演示数据，展示虚构老人的照护记录，不包含任何真实访客的聊天。</span></div>
+
+  <div id="loading" class="loading">正在加载照护看板…</div>
+  <div id="content" style="display:none;">
+    <div class="elder-card" id="elderCard"></div>
+    <div class="stat-grid" id="statGrid"></div>
+
+    <div class="card">
+      <h2>📈 情绪趋势参考（近 30 天）</h2>
+      <div id="scoreChartWrap" class="score-chart"></div>
+    </div>
+
+    <div class="card">
+      <h2>💬 近期情绪记录（14 天）</h2>
+      <div id="emotionList"></div>
+    </div>
+
+    <div class="two-col">
+      <div class="card">
+        <h2>🔑 情绪关键词</h2>
+        <div id="keywordWrap" class="kw-wrap"></div>
+      </div>
+      <div class="card">
+        <h2>🚨 警报事件</h2>
+        <div id="incidentList"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>⏰ 照护提醒</h2>
+      <div id="reminderList"></div>
+      <div class="playground">
+        <h3>试一试提醒状态机（在你自己的演示账号上操作，不会影响上方老人数据）</h3>
+        <div class="pg-row">
+          <span>当前状态：</span><span class="pg-state st-scheduled" id="pgState">尚未创建</span>
+        </div>
+        <div class="pg-btns" id="pgBtns">
+          <button class="primary" onclick="pgCreate()">创建一条提醒</button>
+        </div>
+        <div class="pg-note" id="pgNote">提醒只能由老人或亲属明确设置；大模型不能创建或修改提醒。点击按钮体验一次提醒从设置到完成的全过程。</div>
+        <div class="pg-diagram">scheduled → triggered → completed（完成）<br>　　　　　　　├→ snoozed（稍后，最多 3 次）<br>　　　　　　　├→ help_requested（求助 → 立即通知亲属）<br>　　　　　　　└→ missed（超时未确认 → 生成异常单）</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==================== API 与访客会话 ====================
+const host = location.hostname;
+const apiBase = (host === 'localhost' || host === '127.0.0.1')
+  ? `http://${host}:${location.port || 8765}` : '';
+const FAMILY_KEY = 'pangduner_family_user';
+let token = '';
+let overview = null;
+
+function familyUsername() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(FAMILY_KEY) || 'null');
+    if (saved && saved.username) return saved.username;
+  } catch (e) {}
+  const name = '亲属访客' + Math.random().toString(36).slice(2, 8);
+  try { localStorage.setItem(FAMILY_KEY, JSON.stringify({ username: name })); } catch (e) {}
+  return name;
+}
+
+async function ensureSession() {
+  const username = familyUsername();
+  const deviceId = 'family-' + username;
+  const res = await fetch(apiBase + '/api/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, nickname: username, device_id: deviceId }),
+  });
+  if (!res.ok) throw new Error('登录失败 ' + res.status);
+  const data = await res.json();
+  token = data.session_token;
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(apiBase + path, {
+    ...opts,
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token, ...(opts.headers || {}) },
+  });
+  if (!res.ok) throw new Error(path + ' → ' + res.status);
+  return res.json();
+}
+
+function showErr(msg) {
+  const el = document.getElementById('err');
+  el.style.display = msg ? '' : 'none';
+  if (msg) el.textContent = '⚠️ ' + msg;
+}
+
+// ==================== 格式化 ====================
+const fmtPct = (x) => (Number(x || 0) * 100).toFixed(0) + '%';
+const confidenceText = (v) => ({ high: '高', medium: '中', low: '低', insufficient: '不足' })[v] || '不足';
+const fmtDay = (d) => String(d || '').slice(5);
+function fmtTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d)) return String(iso);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function scoreColor(s) {
+  if (s >= 80) return 'var(--good)';
+  if (s >= 60) return 'var(--info)';
+  if (s >= 40) return 'var(--warn)';
+  return 'var(--bad)';
+}
+function riskBadge(level) {
+  const m = { '正常': 'normal', '关注': 'attention', '高风险': 'risk', '风险': 'risk' };
+  return `<span class="badge ${m[level] || 'attention'}">${level || '未知'}</span>`;
+}
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+// ==================== 渲染 ====================
+function renderElder(o) {
+  const e = o.elder || {};
+  document.getElementById('elderCard').innerHTML = `
+    <img class="elder-avatar" src="/pangdun-avatar-v2.png" alt="老人头像">
+    <div>
+      <div class="elder-name">${esc(e.nickname)} ${riskBadge(e.risk_level)}</div>
+      <div class="elder-sub">
+        ${e.device_online ? '<span class="badge online">● 在线</span>' : '<span class="badge offline">● 离线</span>'}
+        ${e.last_chat_at ? ' · 最近对话 ' + fmtTime(e.last_chat_at) : ' · 暂无对话'}
+      </div>
+    </div>
+    <div class="elder-status">
+      <div class="today-status" style="color:${scoreColor(o.today_score || 0)}">${esc(e.today_status || '暂无数据')}</div>
+      <div class="elder-sub">今日趋势样本 ${o.today_sample_count ?? 0} 条 · 置信度${confidenceText(o.today_confidence)}</div>
+    </div>`;
+}
+
+function statCard(label, value, color, hint) {
+  const c = color ? `style="color:${color}"` : '';
+  return `<div class="stat"><div class="label">${label}</div><div class="value" ${c}>${value}</div>${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
+}
+function renderStats(o) {
+  const enough = (o.today_sample_count ?? 0) >= 3;
+  const s = enough ? (o.today_score ?? 50) : '样本不足';
+  document.getElementById('statGrid').innerHTML =
+    statCard('今日情绪趋势', s, enough ? scoreColor(s) : null, enough ? `置信度${confidenceText(o.today_confidence)}` : '至少需要 3 条') +
+    statCard('本周对话', o.week_conversations ?? 0) +
+    statCard('活跃天数', o.week_active_days ?? 0, null, '近 7 天') +
+    statCard('积极占比', fmtPct(o.week_positive_ratio), 'var(--good)', '近 7 天') +
+    statCard('消极占比', fmtPct(o.week_negative_ratio), 'var(--bad)', '近 7 天') +
+    statCard('连续低落', o.consecutive_negative_days ?? 0, null, '天') +
+    statCard('本周关键词', o.week_keywords_count ?? 0, null, '次') +
+    statCard('待处理警报', o.pending_incidents ?? 0, 'var(--warn)') +
+    statCard('紧急警报', o.emergency_incidents ?? 0, 'var(--bad)');
+}
+
+function drawScoreChart() {
+  const wrap = document.getElementById('scoreChartWrap');
+  const daily = (overview && overview.daily) || [];
+  if (!daily.length) { wrap.innerHTML = '<div class="empty">暂无情绪数据</div>'; return; }
+  const data = daily.length > 30 ? daily.slice(-30) : daily;
+  const w = Math.max(wrap.clientWidth, 300), h = 200;
+  const padL = 34, padR = 12, padT = 12, padB = 26;
+  const innerW = w - padL - padR, innerH = h - padT - padB;
+  const x = (i) => padL + (data.length === 1 ? innerW / 2 : (i / (data.length - 1)) * innerW);
+  const y = (s) => padT + (1 - s / 100) * innerH;
+  let grid = '';
+  [0, 25, 50, 75, 100].forEach((v) => {
+    const yy = y(v);
+    grid += `<line x1="${padL}" y1="${yy}" x2="${padL + innerW}" y2="${yy}" stroke="#eee" stroke-width="1"/>`;
+    grid += `<text x="${padL - 6}" y="${yy + 4}" text-anchor="end" font-size="10" fill="#9ca3af">${v}</text>`;
+  });
+  grid += `<text x="${padL}" y="${h - 8}" font-size="10" fill="#9ca3af">${fmtDay(data[0].day)}</text>`;
+  grid += `<text x="${padL + innerW}" y="${h - 8}" text-anchor="end" font-size="10" fill="#9ca3af">${fmtDay(data[data.length - 1].day)}</text>`;
+  const pts = data.map((d, i) => `${x(i)},${y(d.score)}`).join(' ');
+  let svg = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${grid}<polyline points="${pts}" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linejoin="round"/>`;
+  data.forEach((d, i) => {
+    svg += `<circle cx="${x(i)}" cy="${y(d.score)}" r="3" fill="${scoreColor(d.score)}"><title>${d.day} · 趋势 ${d.score} · 样本 ${d.sample_count || 0} · 置信度${confidenceText(d.confidence)}</title></circle>`;
+  });
+  wrap.innerHTML = svg + '</svg>';
+}
+
+function renderEmotions(list) {
+  const el = document.getElementById('emotionList');
+  if (!list || !list.length) { el.innerHTML = '<div class="empty">暂无情绪记录</div>'; return; }
+  el.innerHTML = list.map((ev) => {
+    const tags = (ev.emotions || []).map((t) => `<span class="tag">${esc(t)}</span>`).join('');
+    return `<div class="ev">
+      <div class="ev-head"><span class="ev-time">${fmtTime(ev.created_at)}</span><div class="ev-tags">${tags || '<span class="tag">平静</span>'}</div></div>
+      ${ev.evidence ? `<div class="ev-evidence">“${esc(ev.evidence)}”</div>` : ''}
+      <div class="ev-bar">
+        <div class="pos" style="width:${(ev.pos * 100).toFixed(0)}%"></div>
+        <div class="neu" style="width:${(ev.neu * 100).toFixed(0)}%"></div>
+        <div class="neg" style="width:${(ev.neg * 100).toFixed(0)}%"></div>
+      </div></div>`;
+  }).join('');
+}
+
+function renderKeywords(list) {
+  const el = document.getElementById('keywordWrap');
+  if (!list || !list.length) { el.innerHTML = '<div class="empty" style="width:100%">暂无关键词</div>'; return; }
+  el.innerHTML = list.map((k) => {
+    const cls = k.sentiment === '消极' ? 'neg' : (k.sentiment === '积极' ? 'pos' : 'neu');
+    return `<span class="kw ${cls}" title="${esc(k.category || '')}">${esc(k.keyword)}<span class="cnt">×${k.count || 1}</span></span>`;
+  }).join('');
+}
+
+function renderIncidents(list) {
+  const el = document.getElementById('incidentList');
+  if (!list || !list.length) { el.innerHTML = '<div class="empty">暂无警报</div>'; return; }
+  el.innerHTML = list.map((i) => `
+    <div class="inc">
+      <span class="inc-level ${i.level === '紧急' ? 'urgent' : 'normal'}">${esc(i.level || '普通')}</span>
+      <div class="inc-body"><div class="inc-type">${esc(i.type || '警报')}</div>
+        <div class="inc-meta">${fmtTime(i.created_at)}${i.notified_whom ? ' · 通知 ' + esc(i.notified_whom) : ''}</div></div>
+      <span class="inc-status">${esc(i.status || '')}</span>
+    </div>`).join('');
+}
+
+// ==================== 照护提醒 ====================
+const KIND_TEXT = { medication: '用药', activity: '活动', appointment: '复诊', family_call: '亲情通话' };
+const STATE_TEXT = { scheduled: '已设置', triggered: '已提醒', completed: '已完成', snoozed: '稍后提醒',
+  help_requested: '已求助', missed: '超时未确认', cancelled: '已取消' };
+
+function renderReminders(list) {
+  const el = document.getElementById('reminderList');
+  if (!list || !list.length) { el.innerHTML = '<div class="empty">暂无照护提醒</div>'; return; }
+  const sorted = list.slice().sort((a, b) => String(a.time).localeCompare(String(b.time)));
+  el.innerHTML = sorted.map((r) => `
+    <div class="rem">
+      <span class="rem-time">${esc(r.time)}</span>
+      <div class="rem-body"><div class="rem-title">${esc(r.title)} ${r.important ? '<span class="imp-dot">★ 重要</span>' : ''}</div>
+        <div class="rem-kind">${KIND_TEXT[r.kind] || r.kind || '提醒'} · 由亲属设置</div></div>
+      <span class="rem-state st-${r.state}">${STATE_TEXT[r.state] || r.state}</span>
+    </div>`).join('');
+}
+
+// ---- 状态机互动演示（操作访客自己的账号） ----
+let pgReminder = null;
+const PG_TRANSITIONS = {
+  scheduled: [['triggered', '到点提醒']],
+  triggered: [['completed', '确认完成'], ['snoozed', '稍后提醒'], ['help_requested', '我需要帮助'], ['missed', '模拟超时']],
+  snoozed: [['triggered', '再次提醒']],
+};
+function pgRender() {
+  const stateEl = document.getElementById('pgState');
+  const btns = document.getElementById('pgBtns');
+  const note = document.getElementById('pgNote');
+  if (!pgReminder) {
+    stateEl.textContent = '尚未创建'; stateEl.className = 'pg-state st-scheduled';
+    btns.innerHTML = '<button class="primary" onclick="pgCreate()">创建一条提醒</button>';
+    return;
+  }
+  const st = pgReminder.state;
+  stateEl.textContent = STATE_TEXT[st] || st; stateEl.className = 'pg-state st-' + st;
+  const trans = PG_TRANSITIONS[st] || [];
+  let html = trans.map(([to, label]) => `<button onclick="pgSet('${to}')">${label}</button>`).join('');
+  if (st === 'scheduled' || st === 'snoozed') html += `<button onclick="pgSet('cancelled')">取消提醒</button>`;
+  if (['completed', 'help_requested', 'missed', 'cancelled'].includes(st)) {
+    html += `<button class="primary" onclick="pgCreate()">再创建一条</button>`;
+  }
+  btns.innerHTML = html;
+  const notes = {
+    completed: '已完成是终态。提醒完成后不产生异常。',
+    help_requested: '老人主动求助：立即生成异常单并通知绑定亲属（这是最高优先级的提醒异常）。',
+    missed: '到达超时时间仍未确认：生成异常单并通知亲属。',
+    snoozed: '稍后提醒最多 3 次，每次 5～60 分钟，不产生异常。',
+    cancelled: '已取消是终态。如需重新执行，会生成新的提醒实例，而不是篡改旧记录。',
+    triggered: '提醒已送达老人端。老人可以确认完成、稍后、求助，或超时未确认。',
+    scheduled: '提醒已设置，等待到点触发。大模型无权创建或修改提醒。',
+  };
+  note.textContent = notes[st] || '';
+}
+async function pgCreate() {
+  try {
+    const r = await api('/api/reminders', { method: 'POST', body: JSON.stringify({ title: '演示：吃降压药', time: '08:00', kind: 'medication', important: true }) });
+    pgReminder = r.reminder; pgRender();
+  } catch (e) { showErr('创建提醒失败：' + e.message); }
+}
+async function pgSet(state) {
+  if (!pgReminder) return;
+  try {
+    const r = await api('/api/reminders/state', { method: 'POST', body: JSON.stringify({ id: pgReminder.id, state }) });
+    pgReminder = r.reminder; pgRender();
+  } catch (e) { showErr('更新状态失败：' + e.message); }
+}
+
+// ==================== 加载 ====================
+async function loadAll() {
+  try {
+    if (!token) await ensureSession();
+    overview = await api('/api/analytics/overview');
+    if (overview.demo_note) document.getElementById('demoNote').textContent = overview.demo_note;
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('content').style.display = '';
+    renderElder(overview);
+    renderStats(overview);
+    drawScoreChart();
+    renderEmotions(overview.emotions);
+    renderKeywords(overview.keywords);
+    renderIncidents(overview.incidents);
+    if (overview.elder) {
+      const rem = await api('/api/reminders?user_id=' + overview.elder.id);
+      renderReminders(rem.reminders);
+    }
+    showErr(null);
+  } catch (e) {
+    document.getElementById('loading').style.display = 'none';
+    showErr('连接服务器失败，请确认服务已启动。' + e.message);
+  }
+}
+
+window.addEventListener('resize', drawScoreChart);
+loadAll();
+setInterval(loadAll, 60000);
+</script>
+</body>
+</html>

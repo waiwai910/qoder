@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>胖墩儿 · 亲属端</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --card: #ffffff;
+    --ink: #1f2933;
+    --ink2: #6b7280;
+    --line: #e5e7eb;
+    --primary: #f59e0b;
+    --good: #16a34a;
+    --warn: #f59e0b;
+    --bad: #dc2626;
+    --info: #2563eb;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* 顶栏 */
+  .topbar {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 20px;
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+  }
+  .topbar .logo { font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .topbar .logo .panda { font-size: 26px; }
+  .topbar .spacer { flex: 1; }
+  .topbar select {
+    font-size: 15px; padding: 6px 12px; border: 1px solid var(--line);
+    border-radius: 8px; background: #fff; color: var(--ink); cursor: pointer;
+  }
+  .topbar .refresh {
+    border: 1px solid var(--line); background: #fff; border-radius: 8px;
+    width: 36px; height: 36px; cursor: pointer; font-size: 16px; color: var(--ink2);
+  }
+  .topbar .refresh:hover { background: #f9fafb; }
+
+  .container { max-width: 1080px; margin: 0 auto; padding: 16px 16px 40px; }
+
+  /* 老人信息卡 */
+  .elder-card {
+    background: var(--card); border-radius: 14px; padding: 18px 20px;
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    border: 1px solid var(--line); margin-bottom: 14px;
+  }
+  .elder-avatar { font-size: 40px; }
+  .elder-name { font-size: 22px; font-weight: 700; }
+  .elder-sub { color: var(--ink2); font-size: 13px; margin-top: 2px; }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .badge.normal { background: #dcfce7; color: #166534; }
+  .badge.attention { background: #fef3c7; color: #92400e; }
+  .badge.risk { background: #fee2e2; color: #991b1b; }
+  .badge.online { background: #dcfce7; color: #166534; }
+  .badge.offline { background: #e5e7eb; color: #4b5563; }
+  .elder-status { margin-left: auto; text-align: right; }
+  .today-status { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+
+  /* 统计卡片 */
+  .stat-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px; margin-bottom: 14px;
+  }
+  .stat {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .stat .label { font-size: 12px; color: var(--ink2); margin-bottom: 6px; }
+  .stat .value { font-size: 26px; font-weight: 700; }
+  .stat.highlight .value { font-size: 32px; }
+  .stat .hint { font-size: 11px; color: var(--ink2); margin-top: 2px; }
+
+  /* 卡片通用 */
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 16px 18px; margin-bottom: 14px;
+  }
+  .card h2 { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+  .card .empty { color: var(--ink2); font-size: 13px; padding: 12px 0; text-align: center; }
+
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 720px) { .two-col { grid-template-columns: 1fr; } }
+
+  /* 情绪事件列表 */
+  .ev { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .ev:last-child { border-bottom: none; }
+  .ev-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+  .ev-time { font-size: 12px; color: var(--ink2); }
+  .ev-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tag { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: #f3f4f6; color: #374151; }
+  .ev-evidence { font-size: 13px; color: var(--ink2); margin-top: 2px; }
+  .ev-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin-top: 6px; }
+  .ev-bar .pos { background: var(--good); }
+  .ev-bar .neu { background: #d1d5db; }
+  .ev-bar .neg { background: var(--bad); }
+
+  /* 关键词 */
+  .kw-wrap { display: flex; flex-wrap: wrap; gap: 8px; }
+  .kw { font-size: 13px; padding: 4px 12px; border-radius: 999px; }
+  .kw.neg { background: #fee2e2; color: #991b1b; }
+  .kw.pos { background: #dcfce7; color: #166534; }
+  .kw.neu { background: #f3f4f6; color: #374151; }
+
+  /* 事件时间线 */
+  .inc { padding: 10px 0; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+  .inc:last-child { border-bottom: none; }
+  .inc-level { font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
+  .inc-level.urgent { background: #dc2626; color: #fff; }
+  .inc-level.normal { background: #f3f4f6; color: #374151; }
+  .inc-body { flex: 1; }
+  .inc-type { font-size: 14px; font-weight: 600; }
+  .inc-meta { font-size: 12px; color: var(--ink2); }
+  .inc-status { font-size: 12px; color: var(--ink2); white-space: nowrap; }
+
+  #err {
+    display: none; background: #fee2e2; color: #991b1b; border: 1px solid #fecaca;
+    padding: 12px 16px; border-radius: 10px; margin-bottom: 14px; font-size: 13px;
+  }
+  .score-chart { width: 100%; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo"><span class="panda">🐼</span><span>胖墩儿 · 亲属端</span></div>
+  <div class="spacer"></div>
+  <div id="elderSelectWrap" style="display:none;">
+    <select id="elderSelect" onchange="onSwitchElder()"></select>
+  </div>
+  <button class="refresh" onclick="loadAll()" title="刷新">↻</button>
+</div>
+
+<div class="container">
+  <div id="err"></div>
+
+  <div class="elder-card" id="elderCard" style="display:none;"></div>
+
+  <div class="stat-grid" id="statGrid"></div>
+
+  <div class="card">
+    <h2>📈 情绪趋势参考（近 30 天）</h2>
+    <div id="scoreChartWrap" class="score-chart"></div>
+  </div>
+
+  <div class="card">
+    <h2>💬 近期情绪记录（14 天）</h2>
+    <div id="emotionList"></div>
+  </div>
+
+  <div class="two-col">
+    <div class="card">
+      <h2>🔑 情绪关键词</h2>
+      <div id="keywordWrap" class="kw-wrap"></div>
+    </div>
+    <div class="card">
+      <h2>🚨 警报事件</h2>
+      <div id="incidentList"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const state = { elders: [], elderId: null, daily: [] };
+
+async function api(path) {
+  const r = await fetch(path);
+  if (!r.ok) throw new Error(path + ' → ' + r.status);
+  return r.json();
+}
+
+function showErr(msg) {
+  const el = document.getElementById('err');
+  el.style.display = msg ? '' : 'none';
+  if (msg) el.textContent = '⚠️ ' + msg;
+}
+
+function fmtPct(x) { return (Number(x || 0) * 100).toFixed(0) + '%'; }
+function confidenceText(value) {
+  return ({ high: '高', medium: '中', low: '低', insufficient: '不足' })[value] || '不足';
+}
+function fmtDay(day) { return String(day || '').slice(5); } // "YYYY-MM-DD" → "MM-DD"
+function fmtTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d)) return String(iso);
+  const p = n => String(n).padStart(2, '0');
+  return `${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function scoreColor(s) {
+  if (s >= 80) return 'var(--good)';
+  if (s >= 60) return 'var(--info)';
+  if (s >= 40) return 'var(--warn)';
+  return 'var(--bad)';
+}
+function riskBadge(level) {
+  const m = { '正常': 'normal', '关注': 'attention', '高风险': 'risk', '风险': 'risk' };
+  const cls = m[level] || 'attention';
+  return `<span class="badge ${cls}">${level || '未知'}</span>`;
+}
+
+async function loadElders() {
+  state.elders = await api('/elders');
+  const saved = Number(localStorage.getItem('elderId'));
+  if (saved && state.elders.some(e => e.id === saved)) state.elderId = saved;
+  else if (state.elders.length) state.elderId = state.elders[0].id;
+  renderElderSelect();
+}
+
+function renderElderSelect() {
+  const sel = document.getElementById('elderSelect');
+  const wrap = document.getElementById('elderSelectWrap');
+  if (state.elders.length <= 1) { wrap.style.display = 'none'; return; }
+  wrap.style.display = '';
+  sel.innerHTML = state.elders.map(e => `<option value="${e.id}">${e.nickname}</option>`).join('');
+  sel.value = state.elderId;
+}
+
+function onSwitchElder() {
+  state.elderId = Number(document.getElementById('elderSelect').value);
+  localStorage.setItem('elderId', String(state.elderId));
+  loadAll();
+}
+
+function renderElder(dash) {
+  const e = dash.elder || {};
+  const online = e.device_online;
+  document.getElementById('elderCard').style.display = '';
+  document.getElementById('elderCard').innerHTML = `
+    <div class="elder-avatar">🐼</div>
+    <div>
+      <div class="elder-name">${e.nickname || ''} ${riskBadge(e.risk_level)}</div>
+      <div class="elder-sub">
+        ${online ? '<span class="badge online">● 在线</span>' : '<span class="badge offline">● 离线</span>'}
+        ${e.last_chat_at ? ' · 最近对话 ' + fmtTime(e.last_chat_at) : ' · 暂无对话'}
+      </div>
+    </div>
+    <div class="elder-status">
+      <div class="today-status" style="color:${scoreColor(dash.today_score || 0)}">${e.today_status || '暂无数据'}</div>
+      <div class="elder-sub">今日趋势样本 ${dash.today_sample_count ?? 0} 条 · 置信度${confidenceText(dash.today_confidence)}</div>
+    </div>`;
+}
+
+function statCard(label, value, color, hint) {
+  const c = color ? `style="color:${color}"` : '';
+  return `<div class="stat"><div class="label">${label}</div>
+    <div class="value" ${c}>${value}</div>${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
+}
+
+function renderStats(dash) {
+  const enough = (dash.today_sample_count ?? 0) >= 3;
+  const s = enough ? (dash.today_score ?? 50) : '样本不足';
+  document.getElementById('statGrid').innerHTML =
+    statCard('今日情绪趋势', s, enough ? scoreColor(s) : null,
+      enough ? `置信度${confidenceText(dash.today_confidence)}` : '至少需要 3 条') +
+    statCard('本周对话', dash.week_conversations ?? 0) +
+    statCard('活跃天数', dash.week_active_days ?? 0, null, '近 7 天') +
+    statCard('积极占比', fmtPct(dash.week_positive_ratio), 'var(--good)', '近 7 天') +
+    statCard('消极占比', fmtPct(dash.week_negative_ratio), 'var(--bad)', '近 7 天') +
+    statCard('连续低落', dash.consecutive_negative_days ?? 0, null, '天') +
+    statCard('本周关键词', dash.week_keywords_count ?? 0, null, '次') +
+    statCard('待处理警报', dash.pending_incidents ?? 0, 'var(--warn)') +
+    statCard('紧急警报', dash.emergency_incidents ?? 0, 'var(--bad)');
+}
+
+function drawScoreChart() {
+  const wrap = document.getElementById('scoreChartWrap');
+  const daily = state.daily;
+  if (!daily || !daily.length) { wrap.innerHTML = '<div class="empty">暂无情绪数据</div>'; return; }
+  const data = daily.length > 30 ? daily.slice(-30) : daily;
+  const w = Math.max(wrap.clientWidth, 300);
+  const h = 200;
+  const padL = 34, padR = 12, padT = 12, padB = 26;
+  const innerW = w - padL - padR, innerH = h - padT - padB;
+  const x = i => padL + (data.length === 1 ? innerW / 2 : (i / (data.length - 1)) * innerW);
+  const y = s => padT + (1 - s / 100) * innerH;
+
+  let grid = '';
+  [0, 25, 50, 75, 100].forEach(v => {
+    const yy = y(v);
+    grid += `<line x1="${padL}" y1="${yy}" x2="${padL + innerW}" y2="${yy}" stroke="#eee" stroke-width="1"/>`;
+    grid += `<text x="${padL - 6}" y="${yy + 4}" text-anchor="end" font-size="10" fill="#9ca3af">${v}</text>`;
+  });
+
+  // x 轴首尾日期
+  const first = fmtDay(data[0].day), last = fmtDay(data[data.length - 1].day);
+  grid += `<text x="${padL}" y="${h - 8}" font-size="10" fill="#9ca3af">${first}</text>`;
+  grid += `<text x="${padL + innerW}" y="${h - 8}" text-anchor="end" font-size="10" fill="#9ca3af">${last}</text>`;
+
+  const pts = data.map((d, i) => `${x(i)},${y(d.score)}`).join(' ');
+  let svg = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${grid}
+    <polyline points="${pts}" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linejoin="round"/>`;
+  data.forEach((d, i) => {
+    svg += `<circle cx="${x(i)}" cy="${y(d.score)}" r="3" fill="${scoreColor(d.score)}"><title>${d.day} · 趋势 ${d.score} · 样本 ${d.sample_count || 0} · 置信度${confidenceText(d.confidence)}</title></circle>`;
+  });
+  svg += '</svg>';
+  wrap.innerHTML = svg;
+}
+
+function renderEmotions(list) {
+  const el = document.getElementById('emotionList');
+  if (!list || !list.length) { el.innerHTML = '<div class="empty">暂无情绪记录</div>'; return; }
+  el.innerHTML = list.map(ev => {
+    const tags = (ev.emotions || []).map(t => `<span class="tag">${t}</span>`).join('');
+    return `<div class="ev">
+      <div class="ev-head">
+        <span class="ev-time">${fmtTime(ev.created_at)}</span>
+        <div class="ev-tags">${tags || '<span class="tag">平静</span>'}</div>
+      </div>
+      ${ev.evidence ? `<div class="ev-evidence">“${ev.evidence}”</div>` : ''}
+      <div class="ev-bar">
+        <div class="pos" style="width:${(ev.pos * 100).toFixed(0)}%"></div>
+        <div class="neu" style="width:${(ev.neu * 100).toFixed(0)}%"></div>
+        <div class="neg" style="width:${(ev.neg * 100).toFixed(0)}%"></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderKeywords(list) {
+  const el = document.getElementById('keywordWrap');
+  if (!list || !list.length) { el.innerHTML = '<div class="empty" style="width:100%">暂无关键词</div>'; return; }
+  el.innerHTML = list.map(k => {
+    const cls = k.sentiment === '消极' ? 'neg' : (k.sentiment === '积极' ? 'pos' : 'neu');
+    return `<span class="kw ${cls}" title="${k.category || ''}">${k.keyword}</span>`;
+  }).join('');
+}
+
+function renderIncidents(list) {
+  const el = document.getElementById('incidentList');
+  if (!list || !list.length) { el.innerHTML = '<div class="empty">暂无警报</div>'; return; }
+  el.innerHTML = list.map(i => `
+    <div class="inc">
+      <span class="inc-level ${i.level === '紧急' ? 'urgent' : 'normal'}">${i.level || '普通'}</span>
+      <div class="inc-body">
+        <div class="inc-type">${i.type || '警报'}</div>
+        <div class="inc-meta">${fmtTime(i.created_at)}${i.notified_whom ? ' · 通知 ' + i.notified_whom : ''}</div>
+      </div>
+      <span class="inc-status">${i.status || ''}</span>
+    </div>`).join('');
+}
+
+async function loadAll() {
+  if (!state.elderId) return;
+  const id = state.elderId;
+  try {
+    const [dash, daily, emotions, keywords, incidents] = await Promise.all([
+      api(`/elder/${id}/dashboard`),
+      api(`/elder/${id}/daily?days=180`),
+      api(`/elder/${id}/emotions?days=14`),
+      api(`/elder/${id}/keywords?days=14`),
+      api(`/elder/${id}/incidents`),
+    ]);
+    state.daily = daily;
+    renderElder(dash);
+    renderStats(dash);
+    drawScoreChart();
+    renderEmotions(emotions);
+    renderKeywords(keywords);
+    renderIncidents(incidents);
+    showErr(null);
+  } catch (e) {
+    showErr('连接服务器失败，请确认亲属端服务已启动。' + e.message);
+  }
+}
+
+async function init() {
+  try {
+    await loadElders();
+    await loadAll();
+    showErr(null);
+  } catch (e) {
+    showErr('无法加载老人列表。' + e.message);
+  }
+}
+
+window.addEventListener('resize', drawScoreChart);
+init();
+// 每 60 秒自动刷新（便于老人端实时推数据后看到变化）
+setInterval(loadAll, 60000);
+</script>
+</body>
+</html>

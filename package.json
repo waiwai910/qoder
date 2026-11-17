@@ -1,0 +1,15 @@
+{
+  "name": "pangduner-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "胖墩儿 · 独居老人陪伴照护智能体（Qoder Sites 参赛版，核心管线纯 JS 移植）",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node tests/run-all.js",
+    "test:live": "node tests/live-smoke.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
