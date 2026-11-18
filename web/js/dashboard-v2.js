@@ -5,8 +5,9 @@ const BIND_KEY = 'pangduner_family_bind';
 const DIMENSION_LABELS = { loneliness: '孤独感', sadness: '低落', anxiety: '焦虑', irritability: '烦躁', sleep_problem: '睡眠', physical_discomfort: '身体不适', social_withdrawal: '社交退缩' };
 const STATE_LABELS = { scheduled: '未开始', triggered: '待确认', completed: '已完成', snoozed: '稍后', help_requested: '已求助', missed: '超时', cancelled: '已取消', paused: '已暂停', ended: '已结束' };
 const KIND_LABELS = { medication: '用药提醒', activity: '日常活动', appointment: '健康安排', family_call: '沟通陪伴', general: '一般提醒' };
+const REPEAT_LABELS = { once: '只这一次', '3d': '连续 3 天', '7d': '连续 7 天', '14d': '连续 14 天', always: '一直提醒' };
 
-const state = { token: '', bind: readBind(), overview: null, reminders: [], weekly: null, page: 'overview', eventFilter: 'all', dimension: 'loneliness', trendPeriod: 14, dimensionTouched: false, noteCtx: null, reminderEditing: null };
+const state = { token: '', bind: readBind(), overview: null, reminders: [], weekly: null, page: 'overview', eventFilter: 'all', careFilter: 'today', dimension: 'loneliness', trendPeriod: 14, dimensionTouched: false, noteCtx: null, reminderEditing: null };
 const $ = (id) => document.getElementById(id);
 const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const pct = (value) => `${Math.round(Number(value || 0) * 100)}%`;
@@ -133,6 +134,37 @@ function eventCard(item) {
   const v2 = item.emotion_analysis_v2;
   const meta = excluded ? v2?.exclusion_reason : v2 ? `${DIMENSION_LABELS.loneliness} ${pct(v2.dimensions.loneliness)} · 置信度 ${pct(v2.confidence)}` : `${item.judgment?.subject || '事件'} · 置信度 ${pct(item.judgment?.confidence)}`;
   return `<article class="event-card ${cls}" data-event-key="${esc(item.id)}"><div class="event-card-head"><strong>${esc(item.title)}</strong>${typeBadge}<time>${fmtTime(item.created_at)}</time></div><div class="event-quote">“${esc(item.quote)}”</div><div class="event-meta"><span>${esc(meta || '原话已保留')}</span>${excluded ? badge('原话已保留', 'neutral') : ''}</div><div class="event-card-actions">${urgent ? '<button class="danger-btn" data-action="contact">立即联系</button>' : ''}<button class="secondary-btn" data-event-key="${esc(item.id)}">${excluded ? '查看判断依据' : '查看证据'}</button></div></article>`;
+}
+
+function reminderActiveToday(item) {
+  const key = todayKey(), from = item.effective_from || key, until = item.effective_until || null;
+  return item.enabled !== false && key >= from && (!until || key <= until);
+}
+function reminderStatusKind(status) { return status === 'completed' ? 'good' : ['missed', 'help_requested'].includes(status) ? 'bad' : ['triggered', 'snoozed'].includes(status) ? 'warn' : 'neutral'; }
+function renderCarePage() {
+  const all = state.reminders.slice().sort((a, b) => String(a.time).localeCompare(String(b.time)));
+  const today = all.filter(reminderActiveToday), completed = today.filter((item) => item.state === 'completed').length;
+  const attentionPriority = { help_requested: 0, missed: 1, triggered: 2, snoozed: 3 };
+  const attention = today.filter((item) => item.state in attentionPriority).sort((a, b) => attentionPriority[a.state] - attentionPriority[b.state]);
+  $('careSummary').innerHTML = `<article class="care-summary-card"><small>今日计划</small><strong>${today.length}</strong><span>最多 12 项</span></article><article class="care-summary-card good"><small>已完成</small><strong>${completed}</strong><span>${today.length ? Math.round(completed / today.length * 100) : 0}% 完成</span></article><article class="care-summary-card warn"><small>待确认</small><strong>${today.filter((item) => ['triggered', 'snoozed'].includes(item.state)).length}</strong><span>到点后等待老人回应</span></article><article class="care-summary-card bad"><small>需要关注</small><strong>${today.filter((item) => ['help_requested', 'missed'].includes(item.state)).length}</strong><span>求助或超时</span></article>`;
+  renderCareAttention(attention[0]);
+  const filtered = state.careFilter === 'today' ? today : state.careFilter === 'paused' ? all.filter((item) => displayReminderState(item) === 'paused') : all;
+  $('careListEyebrow').textContent = state.careFilter === 'today' ? '今天的安排' : state.careFilter === 'paused' ? '暂不触发' : '全部提醒计划';
+  $('careListTitle').textContent = state.careFilter === 'paused' ? '已暂停提醒' : '提醒时间线';
+  $('careListCount').textContent = `${filtered.length} 项`;
+  $('carePlanList').innerHTML = filtered.length ? filtered.map(carePlanRow).join('') : empty(state.careFilter === 'paused' ? '没有已暂停的提醒' : '当前没有提醒，家属可以新建一项');
+  document.querySelectorAll('[data-care-filter]').forEach((button) => button.classList.toggle('active', button.dataset.careFilter === state.careFilter));
+}
+function renderCareAttention(item) {
+  if (!item) { $('careAttention').innerHTML = '<section class="care-attention safe"><span class="care-attention-icon">✓</span><div><p class="eyebrow">当前状态</p><h2>暂无需要立即处理的提醒</h2><p>照护计划会持续同步，老人确认、稍后、求助或超时都会更新。</p></div><button class="secondary-btn" type="button" data-nav="events">查看记录</button></section>'; return; }
+  const status = item.state, urgent = ['help_requested', 'missed'].includes(status);
+  const title = status === 'help_requested' ? '老人请求帮助' : status === 'missed' ? '提醒已超时未确认' : status === 'snoozed' ? '老人选择了稍后提醒' : '提醒正在等待确认';
+  const hint = status === 'help_requested' ? '建议立即联系老人，并明确一位家属接手。' : status === 'missed' ? '建议先电话确认情况，处理记录会进入事件闭环。' : '暂时无需判断完成，继续等待老人端反馈。';
+  $('careAttention').innerHTML = `<section class="care-attention ${urgent ? 'urgent' : 'waiting'}"><span class="care-attention-icon">${urgent ? '!' : '⌛'}</span><div><p class="eyebrow">${urgent ? '需要家属关注' : '正在执行'}</p><h2>${esc(title)} · ${esc(item.title)}</h2><p>${esc(item.time)} · ${esc(hint)}</p></div><div class="care-attention-actions">${urgent ? '<button class="danger-btn" type="button" data-action="contact">联系老人</button>' : ''}<button class="secondary-btn" type="button" data-nav="events">查看事件</button></div></section>`;
+}
+function carePlanRow(item) {
+  const status = displayReminderState(item), kind = reminderStatusKind(status), editable = ['scheduled', 'triggered', 'snoozed', 'completed'].includes(item.state);
+  return `<article class="care-plan-item ${kind}"><time>${esc(item.time)}</time><span class="care-plan-dot"></span><div class="care-plan-body"><div class="care-plan-title"><strong>${esc(item.title)}</strong>${item.important ? badge('重要', 'warn') : ''}</div><p>${esc(KIND_LABELS[item.kind] || '照护提醒')} · ${item.created_by === 'elder' ? '老人设置' : '家属设置'} · ${esc(REPEAT_LABELS[item.repeat] || '一直提醒')}</p>${editable ? `<div class="care-plan-actions"><button class="secondary-btn" type="button" data-reminder-edit="${esc(item.id)}">调整时间</button>${item.enabled === false ? `<button class="secondary-btn" type="button" data-reminder-pause="${esc(item.id)}" data-enabled="true">恢复</button>` : `<button class="secondary-btn" type="button" data-reminder-pause="${esc(item.id)}" data-enabled="false">暂停</button>`}</div>` : '<div class="care-plan-result">当日结果已记录，重复提醒将在下一生效日自动重置。</div>'}</div>${badge(STATE_LABELS[status] || status, kind)}</article>`;
 }
 
 function renderTrend() {
@@ -269,15 +301,15 @@ async function reviewEmotion(event, label) {
 function openReminderEditor(id = null) {
   state.reminderEditing = id ? state.reminders.find((item) => item.id === id) : null; const item = state.reminderEditing;
   $('reminderTitle').textContent = item ? '修改提醒' : '新建提醒'; $('reminderErr').textContent = '';
-  $('reminderForm').innerHTML = `${item ? `<label>提醒名称<input id="remName" value="${esc(item.title)}" disabled></label>` : '<label>提醒名称<input id="remName" maxlength="60" placeholder="例如：吃降压药"></label>'}<div class="form-grid"><label>时间<input id="remTime" type="time" value="${esc(item?.time || '08:00')}"></label><label>类型<select id="remKind" ${item ? 'disabled' : ''}>${Object.entries(KIND_LABELS).map(([key, label]) => `<option value="${key}" ${item?.kind === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label></div><label>重复方式<select id="remRepeat"><option value="once">只这一次</option><option value="3d">连续 3 天</option><option value="7d">连续 7 天</option><option value="14d">连续 14 天</option><option value="always" ${!item || item.repeat === 'always' ? 'selected' : ''}>一直提醒</option></select></label>${item ? '' : '<label><input id="remImportant" type="checkbox" style="display:inline;width:auto;margin-right:8px">重要事项</label>'}<div class="authority-note">大模型不能创建或修改提醒；本次操作需要由您明确保存。</div>`; openModal('reminderModal');
+  $('reminderForm').innerHTML = `${item ? `<label>提醒名称<input id="remName" value="${esc(item.title)}" disabled></label>` : '<label>提醒名称<input id="remName" maxlength="60" placeholder="例如：吃降压药"></label>'}<div class="form-grid"><label>时间<input id="remTime" type="time" value="${esc(item?.time || '08:00')}"></label><label>类型<select id="remKind" ${item ? 'disabled' : ''}>${Object.entries(KIND_LABELS).map(([key, label]) => `<option value="${key}" ${item?.kind === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label></div><label>重复方式<select id="remRepeat">${Object.entries(REPEAT_LABELS).map(([key, label]) => `<option value="${key}" ${(item?.repeat || 'always') === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label>${item ? '' : '<label><input id="remImportant" type="checkbox" style="display:inline;width:auto;margin-right:8px">重要事项</label>'}<div class="authority-note">大模型不能创建或修改提醒；本次操作需要由您明确保存。</div>`; openModal('reminderModal');
 }
 async function saveReminder() {
   const title = $('remName').value.trim(), time = $('remTime').value, repeat = $('remRepeat').value; if (!title || !time) { $('reminderErr').textContent = '请填写名称和时间'; return; }
   $('reminderOk').disabled = true;
-  try { if (state.reminderEditing) await api('/api/reminders/update', { method: 'POST', body: JSON.stringify({ id: state.reminderEditing.id, time, repeat, effective_from: todayKey() }) }); else await api('/api/reminders', { method: 'POST', body: JSON.stringify({ user_id: state.overview.elder.id, title, time, kind: $('remKind').value, repeat, important: $('remImportant').checked, effective_from: todayKey(), timeout_minutes: 30 }) }); closeModal('reminderModal'); await loadAll(); renderCareDetail(); toast('提醒已保存', 'good'); }
+  try { if (state.reminderEditing) await api('/api/reminders/update', { method: 'POST', body: JSON.stringify({ id: state.reminderEditing.id, time, repeat, effective_from: todayKey() }) }); else await api('/api/reminders', { method: 'POST', body: JSON.stringify({ user_id: state.overview.elder.id, title, time, kind: $('remKind').value, repeat, important: $('remImportant').checked, effective_from: todayKey(), timeout_minutes: 30 }) }); closeModal('reminderModal'); await loadAll(); toast('提醒已保存，老人端将同步显示', 'good'); }
   catch (error) { $('reminderErr').textContent = error.message; } finally { $('reminderOk').disabled = false; }
 }
-async function pauseReminder(id, enabled) { try { await api('/api/reminders/pause', { method: 'POST', body: JSON.stringify({ id, enabled }) }); await loadAll(); renderCareDetail(); toast(enabled ? '已恢复提醒' : '已暂停提醒', 'good'); } catch (error) { toast(error.message, 'bad'); } }
+async function pauseReminder(id, enabled) { try { await api('/api/reminders/pause', { method: 'POST', body: JSON.stringify({ id, enabled }) }); await loadAll(); toast(enabled ? '已恢复提醒' : '已暂停提醒', 'good'); } catch (error) { toast(error.message, 'bad'); } }
 
 function empty(message) { return `<div class="empty-state">${esc(message)}</div>`; }
 async function loadAll() {
@@ -285,7 +317,7 @@ async function loadAll() {
     if (!state.token && !state.bind) await ensureSession();
     state.overview = await api('/api/analytics/overview');
     const reminderData = await api(`/api/reminders?user_id=${state.overview.elder.id}`); state.reminders = reminderData.reminders || [];
-    $('loading').style.display = 'none'; renderHeader(); renderOverview(); renderEvents(); renderTrend(); renderFamily(); if (state.weekly) renderWeekly(); showError();
+    $('loading').style.display = 'none'; renderHeader(); renderOverview(); renderEvents(); renderCarePage(); renderTrend(); renderFamily(); if (state.weekly) renderWeekly(); showError();
   } catch (error) { $('loading').style.display = 'none'; showError(`请确认本地服务已启动。${error.message}`); }
 }
 
@@ -296,6 +328,7 @@ document.addEventListener('click', (event) => {
   if (event.target.closest('#detailBack')) { closeDetail(); return; }
   const eventButton = event.target.closest('[data-event-id],[data-event-key]'); if (eventButton) { openDetail('event', eventButton.dataset.eventId || eventButton.dataset.eventKey); return; }
   const filter = event.target.closest('[data-filter]'); if (filter) { state.eventFilter = filter.dataset.filter; document.querySelectorAll('[data-filter]').forEach((el) => el.classList.toggle('active', el === filter)); renderEvents(); return; }
+  const careFilter = event.target.closest('[data-care-filter]'); if (careFilter) { state.careFilter = careFilter.dataset.careFilter; renderCarePage(); return; }
   const period = event.target.closest('[data-period]'); if (period) { state.trendPeriod = Number(period.dataset.period) || 14; state.dimensionTouched = false; renderTrend(); return; }
   const dimension = event.target.closest('[data-dimension]'); if (dimension) { state.dimension = dimension.dataset.dimension; state.dimensionTouched = true; renderTrend(); return; }
   if (event.target.closest('[data-action="contact"]')) { toast('请使用手机拨号或家庭联系方式联系老人'); return; }

@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f4f7fb">
   <title>胖墩儿 · 家庭照护中心</title>
-  <link rel="stylesheet" href="/css/dashboard-v2.css?v=3">
+  <link rel="stylesheet" href="/css/dashboard-v2.css?v=4">
 </head>
 <body>
   <div class="app-frame">
     <header class="app-header">
       <button class="brand" type="button" data-nav="overview" aria-label="返回总览"><span class="brand-mark">胖</span><span><strong>胖墩儿</strong><small>家庭照护中心</small></span></button>
-      <div class="header-actions"><span id="bindArea"></span><a class="header-link" href="/chat.html">老人端</a><button class="icon-btn" id="refreshBtn" type="button" title="刷新" aria-label="刷新">↻</button></div>
+      <div class="header-actions"><span id="bindArea"></span><button class="header-link header-family-link" type="button" data-nav="family"><span class="header-family-icon">♧</span><span class="header-family-text">家庭</span></button><a class="header-link elder-end-link" href="/chat.html">老人端</a><button class="icon-btn" id="refreshBtn" type="button" title="刷新" aria-label="刷新">↻</button></div>
     </header>
     <div id="demoBanner" class="demo-banner"><span>i</span><p id="demoNote">正在确认数据范围…</p></div>
     <div id="err" class="error-banner" hidden></div>
@@ -19,6 +19,7 @@
       <aside class="side-nav" aria-label="亲属端主导航">
         <button class="nav-item active" data-nav="overview"><span>⌂</span><b>总览</b></button>
         <button class="nav-item" data-nav="events"><span>!</span><b>事件</b><em id="navEventCount" hidden>0</em></button>
+        <button class="nav-item" data-nav="care"><span>▣</span><b>照护</b></button>
         <button class="nav-item" data-nav="trends"><span>⌁</span><b>趋势</b></button>
         <button class="nav-item" data-nav="weekly"><span>▤</span><b>周报</b></button>
         <button class="nav-item" data-nav="family"><span>♧</span><b>家庭</b></button>
@@ -29,7 +30,7 @@
           <div class="page-heading"><div><p class="eyebrow">今日照护</p><h1>家庭总览</h1><p id="overviewGreeting">把真正需要关注的事放在最前面。</p></div><button class="elder-picker" id="elderPicker" type="button">加载中</button></div>
           <div id="overviewHero"></div><div id="overviewMetrics" class="metric-grid"></div>
           <div class="dashboard-grid">
-            <section class="panel span-7"><div class="panel-head"><div><p class="eyebrow">今日计划</p><h2>照护执行</h2></div><button class="text-btn" type="button" data-detail="care">查看全部 →</button></div><div id="overviewCare"></div></section>
+            <section class="panel span-7"><div class="panel-head"><div><p class="eyebrow">今日计划</p><h2>照护执行</h2></div><button class="text-btn" type="button" data-nav="care">查看全部 →</button></div><div id="overviewCare"></div></section>
             <section class="panel span-5"><div class="panel-head"><div><p class="eyebrow">近 7 天</p><h2>情绪变化</h2></div><button class="text-btn" type="button" data-nav="trends">查看趋势 →</button></div><div id="overviewTrend"></div></section>
             <section class="panel span-7"><div class="panel-head"><div><p class="eyebrow">需要闭环</p><h2>近期事件</h2></div><button class="text-btn" type="button" data-nav="events">全部事件 →</button></div><div id="overviewEvents"></div></section>
             <section class="panel span-5"><div class="panel-head"><div><p class="eyebrow">可信程度</p><h2>数据质量</h2></div><button class="text-btn" type="button" data-detail="quality">查看详情 →</button></div><div id="overviewQuality"></div></section>
@@ -40,6 +41,14 @@
           <div id="eventSummary" class="status-strip"></div>
           <div class="filter-row" id="eventFilters"><button class="active" data-filter="all">全部</button><button data-filter="urgent">突发安全</button><button data-filter="emotion">情绪信号</button><button data-filter="reminder">提醒</button></div>
           <div id="eventList" class="event-list"></div>
+        </section>
+        <section class="page" id="page-care" data-page="care">
+          <div class="page-heading care-page-heading"><div><p class="eyebrow">提醒与随访任务</p><h1>照护计划</h1><p>家属和老人共同设置，到点提醒、确认、超时和求助都有记录。</p></div><div class="care-page-actions"><button class="elder-picker" type="button" data-elder-label>老人</button><button class="primary-btn" type="button" data-reminder-new>＋ 新建提醒</button></div></div>
+          <div id="careSummary" class="care-summary-grid"></div>
+          <div id="careAttention"></div>
+          <div class="care-filter-row" id="careFilters"><button class="active" data-care-filter="today">今天</button><button data-care-filter="all">全部计划</button><button data-care-filter="paused">已暂停</button></div>
+          <section class="panel care-plan-panel"><div class="panel-head"><div><p class="eyebrow" id="careListEyebrow">今天的安排</p><h2 id="careListTitle">提醒时间线</h2></div><span class="care-list-count" id="careListCount"></span></div><div id="carePlanList" class="care-plan-list"></div></section>
+          <div class="care-authority-note"><span>✓</span><p><strong>提醒必须由人确认</strong>AI 只能提供建议，不能自行新增、修改或暂停提醒；超时和求助会自动进入事件页。</p></div>
         </section>
         <section class="page" id="page-trends" data-page="trends">
           <div class="page-heading"><div><p class="eyebrow">只与本人比较</p><h1>情绪变化</h1><p>先看本期变化，再查看原话证据和可能诱因。</p></div><button class="quality-chip" data-detail="quality" id="trendQuality">数据质量</button></div>
@@ -56,12 +65,12 @@
         </section>
       </main>
     </div>
-    <nav class="bottom-nav" aria-label="亲属端主导航"><button class="nav-item active" data-nav="overview"><span>⌂</span><b>总览</b></button><button class="nav-item" data-nav="events"><span>!</span><b>事件</b></button><button class="nav-item" data-nav="trends"><span>⌁</span><b>趋势</b></button><button class="nav-item" data-nav="weekly"><span>▤</span><b>周报</b></button><button class="nav-item" data-nav="family"><span>♧</span><b>家庭</b></button></nav>
+    <nav class="bottom-nav" aria-label="亲属端主导航"><button class="nav-item active" data-nav="overview"><span>⌂</span><b>总览</b></button><button class="nav-item" data-nav="events"><span>!</span><b>事件</b></button><button class="nav-item" data-nav="care"><span>▣</span><b>照护</b></button><button class="nav-item" data-nav="trends"><span>⌁</span><b>趋势</b></button><button class="nav-item" data-nav="weekly"><span>▤</span><b>周报</b></button></nav>
   </div>
   <section class="detail-page" id="detailPage" aria-hidden="true"><header><button class="back-btn" id="detailBack" type="button">←</button><div><p class="eyebrow" id="detailEyebrow"></p><h2 id="detailTitle">详情</h2></div><span id="detailBadge"></span></header><div class="detail-content" id="detailContent"></div></section>
   <div class="modal-backdrop hidden" id="bindModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="bindTitle"><button class="modal-close" data-close="bindModal">×</button><p class="eyebrow">隐私绑定</p><h2 id="bindTitle">绑定测试老人</h2><p>绑定后仅展示您有权限查看的老人数据。</p><label>您的手机号<input id="bindPhone" type="tel" inputmode="numeric" maxlength="11" placeholder="11 位手机号"></label><label>6 位绑定码<input id="bindCode" inputmode="numeric" maxlength="6" placeholder="由老人端生成"></label><div class="form-grid"><label>称呼（可选）<input id="bindNick" maxlength="20" placeholder="例如：李敏"></label><label>关系<select id="bindRel"><option value="">不填</option><option>女儿</option><option>儿子</option><option>配偶</option><option>亲属</option><option>监护人</option></select></label></div><p class="form-error" id="bindErr"></p><button class="primary-btn block" id="bindOk" type="button">确认绑定</button></div></div>
   <div class="modal-backdrop hidden" id="noteModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="noteTitle"><button class="modal-close" data-close="noteModal">×</button><p class="eyebrow">处理留痕</p><h2 id="noteTitle">处理事件</h2><p id="noteSub"></p><label>处理说明（可选）<textarea id="noteText" maxlength="500" placeholder="写明联系、上门或判断依据，便于家庭复盘。"></textarea></label><p class="form-error" id="noteErr"></p><button class="primary-btn block" id="noteOk" type="button">确认并记录</button></div></div>
   <div class="modal-backdrop hidden" id="reminderModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="reminderTitle"><button class="modal-close" data-close="reminderModal">×</button><p class="eyebrow">由老人或家属确认</p><h2 id="reminderTitle">新建提醒</h2><div id="reminderForm"></div><p class="form-error" id="reminderErr"></p><button class="primary-btn block" id="reminderOk" type="button">保存提醒</button></div></div>
-  <div id="toast" role="status"></div><script src="/js/dashboard-v2.js?v=3" defer></script>
+  <div id="toast" role="status"></div><script src="/js/dashboard-v2.js?v=4" defer></script>
 </body>
 </html>
