@@ -206,3 +206,311 @@ select.setup-input { appearance: auto; }
   .ro-title { font-size: calc(30px * var(--font-scale)); }
   .elder-sheet { border-radius: 22px 22px 0 0; }
 }
+
+/* ==================== 2026-11 老人端「温暖陪伴」视觉升级 ====================
+   只调整信息层级和手机端触控体验；按钮 id、接口与提醒状态机保持不变。 */
+
+/* 聊天：把语音变成唯一主操作，常用服务直接可见，文字输入退居其后。 */
+.chat-body .top-bar {
+  background: rgba(251,247,241,.96);
+}
+.chat-body .brand-avatar,
+.top-bar.simple .brand-avatar {
+  box-shadow: 0 6px 18px rgba(201,85,40,.16);
+}
+.chat-body .messages-area {
+  background:
+    radial-gradient(circle at 8% 3%, rgba(255,229,211,.52), transparent 27%),
+    var(--canvas);
+}
+.chat-body .conversation-intro p {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.7);
+}
+.chat-body .composer {
+  margin-top: 0;
+  padding: 11px;
+  border-color: rgba(235,220,209,.95);
+  border-radius: 24px;
+  box-shadow: 0 -8px 28px rgba(92,61,42,.08);
+}
+.chat-body .voice-primary {
+  width: 100%;
+  min-height: 58px;
+  margin: 0;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: row;
+  gap: 10px;
+  color: #fff;
+  background: linear-gradient(135deg,var(--brand),var(--brand-deep));
+  box-shadow: 0 7px 18px rgba(217,101,54,.24);
+  font-size: var(--text-md);
+}
+.chat-body .voice-primary .action-icon {
+  width: 38px;
+  height: 38px;
+  color: var(--brand-deep);
+  background: #fff;
+}
+.chat-body .voice-primary.listening {
+  background: var(--danger);
+  box-shadow: 0 7px 18px rgba(185,71,66,.26);
+}
+.chat-body .primary-actions {
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  max-height: none;
+  margin: 9px 0;
+  overflow: visible;
+}
+.chat-body .primary-actions .quick-btn {
+  min-width: 0;
+  min-height: 66px;
+  padding: 7px 4px;
+  border: 1px solid #f0e5dc;
+  background: #fffaf6;
+  box-shadow: 0 4px 12px rgba(78,57,43,.045);
+}
+.chat-body .primary-actions .action-icon {
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(78,57,43,.06);
+}
+.chat-body .text-compose-row {
+  margin-top: 0;
+}
+.chat-body .more-actions {
+  grid-template-columns: 1fr 1fr;
+  margin: 8px 0 0;
+}
+.chat-body .more-actions .quick-btn {
+  min-height: 54px;
+  background: var(--canvas);
+}
+.chat-body .composer-tip {
+  display: block;
+  margin-top: 6px;
+}
+
+/* 今日照护：先显示最需要做的下一项，再给全量列表。 */
+.care-hero {
+  padding: 18px;
+  border: 0;
+  background: linear-gradient(135deg,#fff0e6,#fffaf6);
+  box-shadow: 0 8px 26px rgba(145,91,54,.08);
+}
+.care-hero img {
+  box-shadow: 0 6px 18px rgba(201,85,40,.14);
+}
+.care-next {
+  position: relative;
+  width: 100%;
+  min-height: 164px;
+  padding: 18px 58px 18px 20px;
+  border: 0;
+  border-radius: 24px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    "label label"
+    "time title"
+    "hint hint";
+  align-items: center;
+  gap: 5px 16px;
+  color: #fff;
+  background: linear-gradient(135deg,var(--brand),var(--brand-deep));
+  box-shadow: 0 12px 28px rgba(210,94,48,.22);
+  text-align: left;
+}
+.care-next:active { transform: scale(.992); }
+.care-next-label {
+  grid-area: label;
+  width: fit-content;
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(255,255,255,.2);
+  font-size: var(--text-sm);
+  font-weight: 750;
+}
+.care-next-time {
+  grid-area: time;
+  font-size: calc(34px * var(--font-scale));
+  line-height: 1.15;
+  letter-spacing: -.03em;
+}
+.care-next-title {
+  grid-area: title;
+  min-width: 0;
+  font-size: var(--text-lg);
+  font-weight: 800;
+  line-height: 1.3;
+}
+.care-next-hint {
+  grid-area: hint;
+  font-size: var(--text-sm);
+  opacity: .9;
+}
+.care-next-arrow {
+  position: absolute;
+  top: 50%;
+  right: 20px;
+  transform: translateY(-50%);
+  font-size: 44px;
+  font-weight: 300;
+  line-height: 1;
+  opacity: .9;
+}
+.care-counts { gap: 8px; }
+.care-count {
+  padding: 13px 8px;
+  border: 0;
+  background: rgba(255,255,255,.88);
+  box-shadow: 0 4px 14px rgba(78,57,43,.05);
+}
+.care-list-card,
+.help-card {
+  border: 0;
+  box-shadow: 0 7px 24px rgba(78,57,43,.07);
+}
+.card-heading-icon {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 11px;
+  display: inline-grid;
+  place-items: center;
+  background: var(--brand-soft);
+  font-size: 18px;
+}
+.help-card {
+  background: linear-gradient(135deg,#fff8f6,#fff);
+}
+.help-card > h2 { color: var(--danger); }
+
+/* 我的：把安全相关操作提前，其余设置分组，长说明默认折叠。 */
+.mine-profile-card {
+  padding: 18px;
+  border-radius: 24px;
+  background: linear-gradient(135deg,#fff0e6,#fffaf6);
+  box-shadow: 0 8px 26px rgba(145,91,54,.08);
+}
+.mine-profile-card .mine-hero img {
+  box-shadow: 0 7px 20px rgba(201,85,40,.16);
+}
+.profile-safe {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 8px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  color: #356048;
+  background: #e4efe8;
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+.priority-card {
+  border-color: #f0d8cb;
+  box-shadow: 0 8px 24px rgba(185,71,66,.07);
+}
+.priority-card .care-add .imp {
+  background: var(--danger);
+}
+.mine-disclosure { padding: 0; overflow: hidden; }
+.mine-disclosure summary {
+  min-height: 78px;
+  padding: 15px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  list-style: none;
+  cursor: pointer;
+}
+.mine-disclosure summary::-webkit-details-marker { display: none; }
+.mine-disclosure summary > span:first-child {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0 10px;
+}
+.mine-disclosure summary .card-heading-icon { grid-row: 1 / 3; }
+.mine-disclosure summary b { font-size: var(--text-lg); }
+.mine-disclosure summary small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.summary-arrow {
+  color: var(--muted);
+  font-size: 34px;
+  line-height: 1;
+  transition: transform .18s ease;
+}
+.mine-disclosure[open] .summary-arrow { transform: rotate(90deg); }
+.mine-disclosure .safety-list {
+  margin: 0;
+  padding: 0 18px 18px;
+}
+.account-card .mine-row { padding-top: 4px; }
+
+@media (max-width: 700px) {
+  .chat-body .messages-area {
+    padding-bottom: 12px;
+  }
+  .chat-body .composer {
+    margin: 0 7px max(7px,env(safe-area-inset-bottom));
+    padding: 8px;
+    border-radius: 20px;
+  }
+  .chat-body .voice-primary {
+    min-height: 52px;
+    border-radius: 16px;
+  }
+  .chat-body .voice-primary .action-icon {
+    width: 34px;
+    height: 34px;
+  }
+  .chat-body .primary-actions {
+    gap: 5px;
+    margin: 7px 0;
+  }
+  .chat-body .primary-actions .quick-btn {
+    min-height: 60px;
+    padding: 5px 2px;
+    font-size: 11px;
+  }
+  .chat-body .primary-actions .action-icon {
+    width: 29px;
+    height: 29px;
+  }
+  .chat-body .composer-tip { display: none; }
+  .care-next {
+    min-height: 150px;
+    padding: 16px 48px 16px 17px;
+    gap: 4px 11px;
+    border-radius: 22px;
+  }
+  .care-next-time { font-size: calc(30px * var(--font-scale)); }
+  .care-next-arrow { right: 15px; }
+  .care-count span { font-size: calc(12px * var(--font-scale)); }
+  .mine-profile-card { padding: 16px 14px; border-radius: 21px; }
+  .mine-hero img { width: 68px; height: 68px; border-radius: 21px; }
+  .mine-disclosure summary { padding: 14px; }
+  .mine-disclosure .safety-list { padding: 0 14px 14px; }
+}
+
+@media (max-width: 390px) {
+  .chat-body .primary-actions .quick-btn { font-size: 10px; }
+  .chat-body .text-compose-row { grid-template-columns: 42px minmax(0,1fr) 44px; }
+  .chat-body .more-button,
+  .chat-body .btn-send { min-width: 42px; height: 48px; }
+  .chat-body .text-compose-row input { height: 48px; }
+  .care-next {
+    grid-template-columns: 82px minmax(0,1fr);
+  }
+  .care-next-title { font-size: var(--text-md); }
+  .page-card > h2 { align-items: flex-start; flex-wrap: wrap; }
+  .page-card > h2 small { flex-basis: calc(100% - 44px); margin-left: 44px; margin-top: -8px; }
+  .mine-disclosure summary small { line-height: 1.35; }
+}
