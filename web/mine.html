@@ -15,6 +15,7 @@
       <div>
         <h1 id="mineName">—</h1>
         <p id="mineSub">正在加载账号信息…</p>
+        <button class="mine-link hidden" type="button" id="mineNameHint" onclick="openNickname()">未设置？点这里设置称呼 ›</button>
       </div>
     </div>
   </section>
@@ -73,6 +74,10 @@
   <section class="page-card">
     <h2>🚪 账号</h2>
     <div class="mine-row">
+      <div class="grow"><div class="k">称呼</div><div class="v" id="nickValue">—</div></div>
+      <button class="mine-link" type="button" onclick="openNickname()">设置 ›</button>
+    </div>
+    <div class="mine-row">
       <div class="grow"><div class="k">照护看板（演示）</div><div class="v">未绑定时展示虚构老人张桂英的数据</div></div>
       <a class="mine-link" href="/dashboard.html">打开 ›</a>
     </div>
@@ -92,8 +97,20 @@
   </div>
 </div></div>
 
+<div class="modal-backdrop hidden" id="nicknameModal" role="dialog" aria-modal="true" aria-labelledby="nicknameModalTitle"><div class="modal-card">
+  <button class="modal-close" type="button" onclick="closeNickname()" aria-label="关闭">×</button>
+  <h2 id="nicknameModalTitle">设置称呼</h2>
+  <p>这就是您在本页面看到的名字，比如「王阿姨」。不设的话，页面顶上的位置会空着写「未设置称呼」。</p>
+  <label class="field-label" for="nickInput">您的称呼</label>
+  <input class="setup-input" id="nickInput" type="text" maxlength="20" placeholder="例如：王阿姨" autocomplete="off">
+  <div class="modal-actions">
+    <button class="btn btn-outline" type="button" onclick="closeNickname()">取消</button>
+    <button class="btn btn-primary" type="button" id="nickSave" onclick="saveNickname()">保存</button>
+  </div>
+</div></div>
+
 <script src="/js/emergency.js?v=20261006a"></script>
-<script src="/js/elder.js?v=20261117a"></script>
+<script src="/js/elder.js?v=20261118a"></script>
 <script>
 var profile = null;
 var bindTimer = null;
@@ -135,13 +152,51 @@ function maskPhone(p) {
 
 function renderProfile() {
   var u = profile || {};
-  document.getElementById('mineName').textContent = u.nickname || u.username || '—';
+  var name = Elder.displayName(u);
+  document.getElementById('mineName').textContent = name || '未设置称呼';
+  document.getElementById('mineNameHint').classList.toggle('hidden', Boolean(name));
+  document.getElementById('nickValue').textContent = name || '未设置，点右边设置';
   var bits = ['手机号 ' + maskPhone(u.username)];
   if (u.age_group) bits.push(u.age_group);
   if (u.city) bits.push(u.city);
   document.getElementById('mineSub').textContent = bits.join(' · ');
   renderContacts();
   markFont(u.font_size || 24);
+}
+
+// ==================== 称呼 ====================
+function openNickname() {
+  var input = document.getElementById('nickInput');
+  input.value = Elder.displayName(profile || Elder.user || {});
+  document.getElementById('nicknameModal').classList.remove('hidden');
+  setTimeout(function () { input.focus(); }, 60);
+}
+function closeNickname() { document.getElementById('nicknameModal').classList.add('hidden'); }
+
+async function saveNickname() {
+  var nickname = (document.getElementById('nickInput').value || '').trim();
+  if (!nickname) return Elder.toast('请先填写您的称呼', 'bad');
+  if (/^1\d{10}$/.test(nickname)) return Elder.toast('这里填怎么称呼您，别填手机号', 'bad');
+  var btn = document.getElementById('nickSave');
+  btn.disabled = true;
+  try {
+    var u = profile || {};
+    // /api/user/profile 是整份覆盖：不带 age_group/city/font_size 就会把已有资料清空。
+    var data = await Elder.api('/api/user/profile', {
+      method: 'POST',
+      body: {
+        username: Elder.user.username, nickname: nickname,
+        age_group: u.age_group || '', city: u.city || '',
+        font_size: u.font_size || Elder.user.font_size || 24,
+      },
+    });
+    profile = (data && data.user) ? data.user : Object.assign({}, u, { nickname: nickname });
+    syncStoredUser({ nickname: profile.nickname });
+    renderProfile();
+    closeNickname();
+    Elder.toast('称呼已保存', 'good');
+  } catch (e) { Elder.toast(e.message, 'bad'); }
+  finally { btn.disabled = false; }
 }
 
 function contactRow(n, name, relation, phone) {

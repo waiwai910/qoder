@@ -160,6 +160,16 @@ Elder.esc = function (s) {
   ));
 };
 
+/**
+ * 展示名。账号本身就是手机号，登录时昵称又默认等于账号，直接拿来显示会把 11 位号码
+ * 糊在页面顶部。号码形状一律当「没设置称呼」，由页面给出设置入口。
+ * 用名字当账号登录的老人（昵称=账号但不是号码）不受影响，照常显示名字。
+ */
+Elder.displayName = function (user) {
+  const raw = String((user && (user.nickname || user.username)) || '').trim();
+  return !raw || /^1\d{10}$/.test(raw) ? '' : raw;
+};
+
 /** 暂停/已结束优先于七态标签（与服务端 displayState 同语义）。 */
 Elder.displayState = function (r) {
   if (r.enabled === false) return 'paused';

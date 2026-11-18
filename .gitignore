@@ -5,3 +5,7 @@ server/dev-db.json
 tests/*.png
 tests/*.wav
 tests/_*.mjs
+
+# Sites 构建产物（由 sites/build.mjs 生成）与本地自检数据（由 sites/dev/* 生成）
+sites/app/
+sites/dev/.data/

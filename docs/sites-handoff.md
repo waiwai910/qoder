@@ -102,10 +102,13 @@
 
 自动化（在仓库目录里跑，需要 Node ≥ 20）：
 ```
-node tests/live-smoke.js <公网URL>      # 33 项：真实 LLM 对话、紧急/高危链路、隐私金丝雀、提醒状态机、语音登录
-node tests/dashboard-flow.js <公网URL>  # 10 项：访客登录→看板→提醒状态机全流程
+node tests/remote.mjs https://<公网域名>   # 一次跑完 33 项在线冒烟 + 10 项看板流程
 ```
-两个都必须 **0 失败**。失败就把完整输出发给队长，不要自己硬改线上代码。
+两个套件都必须 **0 失败**。失败就把完整输出发给队长，不要自己硬改线上代码。
+别直接拿公网域名跑 `node tests/live-smoke.js <公网URL>`：公网业务路由挂在 `/functions/v1/app` 前缀下
+（同源 `/api/*` 是 404），且网关要求 POST 带 `Origin: scheme://host`（缺了回 403
+`sites_gateway_origin_forbidden`）——这两个坑 `remote.mjs` 已经兜掉了。本地宿主用同一个入口也能跑：
+`node tests/remote.mjs http://127.0.0.1:8791`。
 
 人工走查（无痕窗口，全程不应需要任何说明书）：
 1. 首页输入名字登录 → 设置紧急联系人 → 聊天「今天天气怎么样」有回答。

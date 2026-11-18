@@ -830,7 +830,12 @@ if (role === 'user') {
  * 因此模型即使返回 HTML 也只能按文字显示，不会获得执行页面脚本的机会。
  */
 function renderSafeMarkdown(content) {
-  return escapeHtml(String(content || ''))
+  // 大模型有时把换行写成正文里实实在在的两个字符 “\n”，展示层先还原成真换行（气泡是 pre-wrap）。
+  const normalized = String(content || '')
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\[nr]/g, '\n')
+    .replace(/\\t/g, '\t');
+  return escapeHtml(normalized)
     .replace(/\*\*([^*\n][^*]*?)\*\*/g, '<strong>$1</strong>')
     .replace(/__([^_\n][^_]*?)__/g, '<strong>$1</strong>')
     .replace(/~~([^~\n][^~]*?)~~/g, '<s>$1</s>')

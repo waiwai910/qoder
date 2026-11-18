@@ -134,6 +134,12 @@ Server Functions（实现 §6 全部路由；注入适配器调用 core/pipeline
 `analytics_events` 保留上限 5000 行（超出删最旧），与 store.js 一致。
 `resetDemoData` 需连带清理该账号的 bind_codes/bindings/weekly_reports。
 
+实测平台迁移校验器（全部以 `unsupported_ddl` 拒绝，无更细诊断）：DDL 里不能带注释；不能用双引号
+标识符（`"time"` 同样被拒）；`time`、`repeat` 是保留字，不能作列名。故 `reminders` 的这两列在站点
+数据库里存为 `time_text`、`repeat_rule`，由 `sites/src/store.js` 的 `COLUMN_ALIAS` 读写成对转换，
+`fake-db.mjs` 同步用列名；§6 的对外 JSON 契约仍是 `time`/`repeat`，复用模块不感知。
+`sites/dev/check-migration.mjs` 已把这几条固化成检查，改 schema 时会先红。
+
 ---
 
 ## 5. store 适配器接口（core/pipeline.js 依赖）
@@ -320,9 +326,13 @@ is_emergency, psychological_risk?}`；紧急时 `emergency` 含
 以及照护域 87 项（`tests/care-domain.js`：提醒新建校验/七态状态机/云端巡检注入 now/
 警报流转与心理复核/周报事实·模板·LLM·缓存·兜底）。
 
-在线（部署后对公网 URL 跑）：`node tests/live-smoke.js <baseUrl>` → **33 项**，
-含真实 LLM 对话、紧急/高危 HTTP 链路、**隐私金丝雀**、提醒状态机、语音登录。
-`node tests/dashboard-flow.js <baseUrl>` → **10 项**看板流程。
+在线（部署后对公网域名跑）：`node tests/remote.mjs https://<站点域名>` → 一次跑完 `live-smoke`
+**33 项**（真实 LLM 对话、紧急/高危 HTTP 链路、**隐私金丝雀**、提醒状态机、语音登录）与
+`dashboard-flow` **10 项**看板流程，两者都必须 **0 失败**；末尾加套件名可只跑一个。
+别直接拿公网域名跑这两条老命令：公网业务路由挂在 `/functions/v1/app` 前缀下（根域同源 `/api/*` 是 404），
+且网关要求 POST 带 `Origin: scheme://host`，缺了回 403 `sites_gateway_origin_forbidden`。
+`remote.mjs` 兜的就是这两个坑：拼 base、给目标站的请求补 Origin，再把原脚本喂进去；本地宿主同样能跑
+（`node tests/remote.mjs http://127.0.0.1:8791`）。
 
 人工：打开公网首页→登录→聊天→「我摔倒了」触发一键拨号→「我真的不想活了」触发固定安全回复→
 老人端「今日照护」建提醒/处理到点浮层、「我的」生成绑定码→

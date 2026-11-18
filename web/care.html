@@ -53,7 +53,7 @@
   </section>
 </main>
 
-<script src="/js/elder.js?v=20261117a"></script>
+<script src="/js/elder.js?v=20261118a"></script>
 <script>
 (function () {
   if (!Elder.init('care')) return;
@@ -105,11 +105,13 @@
     document.getElementById('cntDone').textContent = today.filter(function (r) { return r.state === 'completed'; }).length;
     document.getElementById('remCount').textContent = today.length ? '共 ' + today.length + ' 项' : '';
 
-    const name = (Elder.user && (Elder.user.nickname || Elder.user.username)) || '您';
+    // 没设称呼时不硬塞「您，」，更不把手机号当名字显示。
+    const dn = Elder.displayName(Elder.user);
+    const name = dn ? dn + '，' : '';
     const waiting = today.filter(function (r) { return r.state === 'triggered'; }).length;
     document.getElementById('careGreeting').textContent = waiting
-      ? name + '，有 ' + waiting + ' 件事正等您确认'
-      : (today.length ? name + '，今天有 ' + today.length + ' 件事要记得' : name + '，今天没有安排');
+      ? name + '有 ' + waiting + ' 件事正等您确认'
+      : (today.length ? name + '今天有 ' + today.length + ' 件事要记得' : name + '今天没有安排');
     document.getElementById('careSub').textContent = today.length
       ? '点一下任意提醒，可以确认完成、稍后再提醒，或请家人帮忙。'
       : '想记点什么，点下面的「添加重要事项」或「添加一般事项」。';
