@@ -95,7 +95,7 @@ Server Functions（实现 §6 全部路由；注入适配器调用 core/pipeline
 - `web/`（静态发布）：`index.html` `chat.html` `care.html` `mine.html` `dashboard.html`
   `css/`（含 `elder.css`）`js/`（含 `elder.js`）头像
 - `tests/`（验收）：`run-all.js`（离线 165 项，含 `care-domain.js` 照护域 87 项）
-  `live-smoke.js`（33 项）`dashboard-flow.js`（10 项）
+  `live-smoke.js`（33 项）`dashboard-flow.js`（18 项）
 
 ---
 
@@ -322,7 +322,7 @@ is_emergency, psychological_risk?}`；紧急时 `emergency` 含
 
 在线（部署后对公网 URL 跑）：`node tests/live-smoke.js <baseUrl>` → **33 项**，
 含真实 LLM 对话、紧急/高危 HTTP 链路、**隐私金丝雀**、提醒状态机、语音登录。
-`node tests/dashboard-flow.js <baseUrl>` → **10 项**看板流程。
+`node tests/dashboard-flow.js <baseUrl>` → **18 项**看板流程。
 
 人工：打开公网首页→登录→聊天→「我摔倒了」触发一键拨号→「我真的不想活了」触发固定安全回复→
 老人端「今日照护」建提醒/处理到点浮层、「我的」生成绑定码→
