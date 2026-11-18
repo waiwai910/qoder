@@ -33,7 +33,7 @@ const EMERGENCY_CATEGORIES = new Set(['摔倒类', '呼救类', '身体不适类
 /** 展示层积极词表（只影响看板关键词展示，不参与任何安全判定）。 */
 const POSITIVE_WORDS = ['开心', '高兴', '真好', '热闹', '舒坦', '香', '笑了', '长高了', '聪明', '太阳好', '不错'];
 
-export const EMOTION_ALGORITHM_VERSION = 'emotion-v2-shadow.1';
+export const EMOTION_ALGORITHM_VERSION = 'emotion-v2-shadow.2';
 export const SAFETY_RULE_VERSION = 'safety-rules-v3';
 
 const DIMENSION_WORDS = {
@@ -62,13 +62,20 @@ function emotionV2(event) {
     hits += count;
   }
   const neg = event.level === 'emergency' || ['中度', '重度'].includes(event.level);
+  const possibleCauses = Array.isArray(event.causes)
+    ? event.causes.map((cause) => typeof cause === 'string' ? { label: cause, evidence: text } : cause).filter(Boolean)
+    : (event.causes?.labels || []).map((label, index) => ({
+      label,
+      evidence: event.causes?.matched_phrases?.[index] || text,
+      method: event.causes?.method || 'auditable_cause_rules_v1',
+    }));
   return {
     valence: otherEvent || familyFalsePositive ? 'context_only' : neg ? 'negative' : event.level === '轻度' ? 'mixed' : 'neutral',
     dimensions,
     context: otherEvent ? 'third_party' : familyFalsePositive ? 'family_excluded' : 'current',
     confidence: otherEvent ? 0.92 : Math.min(0.86, 0.48 + hits * 0.08 + (event.level === 'emergency' ? 0.12 : 0)),
     evidence: text ? [text] : [],
-    possible_causes: event.causes || [],
+    possible_causes: possibleCauses,
     needs_human_review: !otherEvent && neg,
     included_in_trend: !otherEvent && !familyFalsePositive,
     exclusion_reason: otherEvent ? '他人事件，不计入老人情绪趋势' : familyFalsePositive ? '家属已标记误报，不计入趋势' : '',
@@ -133,6 +140,7 @@ export function buildOverview(store, elderId = null) {
   const todayStart = dayStart(todayKey);
   const weekSince = todayStart - 6 * DAY_MS;
   const fortnightSince = todayStart - 13 * DAY_MS;
+  const monthSince = todayStart - 29 * DAY_MS;
 
   const events = store.getAnalyticsEvents({ userId: elder0.id, limit: 5000 });
   const emotionEvents = events.filter((e) => e.kind === 'emotion');
@@ -217,7 +225,6 @@ export function buildOverview(store, elderId = null) {
         safety_rule_version: SAFETY_RULE_VERSION,
       },
     }));
-  const monthSince = todayStart - 29 * DAY_MS;
   const pendingIncidents = incidents.filter((i) => i.status === '待处理').length;
   const emergencyIncidents = incidentEvents.filter((e) => e.ts >= monthSince && (e.level || (EMERGENCY_CATEGORIES.has(e.category) ? '紧急' : '普通')) === '紧急').length;
 
@@ -226,9 +233,9 @@ export function buildOverview(store, elderId = null) {
   const recentNegative = emotionEvents.some((e) => e.ts >= weekSince && NEGATIVE_LEVELS.has(e.level) && e.level !== '轻度');
   const riskLevel = recentEmergency ? '高风险' : (recentNegative || consecutive >= 2) ? '关注' : '正常';
 
-  // ---- 情绪记录（近 14 天，最新在前） ----
+  // ---- 情绪记录（近 30 天，最新在前） ----
   const emotions = emotionEvents
-    .filter((e) => e.ts >= fortnightSince)
+    .filter((e) => e.ts >= monthSince)
     .sort((a, b) => b.ts - a.ts)
     .slice(0, 40)
     .map((e) => {
@@ -245,14 +252,17 @@ export function buildOverview(store, elderId = null) {
     });
 
   const weekCalendar = Array.from({ length: 7 }, (_, i) => dayKey(todayStart - (6 - i) * DAY_MS));
+  const rangeCalendar = Array.from({ length: 30 }, (_, i) => dayKey(todayStart - (29 - i) * DAY_MS));
   const weekEmotionEvents = emotionEvents.filter((e) => e.ts >= weekSince);
   const v2Week = weekEmotionEvents.map((e) => ({ event: e, v2: emotionV2(e) }));
+  const v2Range = emotionEvents.filter((e) => e.ts >= monthSince).map((e) => ({ event: e, v2: emotionV2(e) }));
   const includedV2 = v2Week.filter((x) => x.v2.included_in_trend);
+  const includedRange = v2Range.filter((x) => x.v2.included_in_trend);
   const excludedV2 = v2Week.filter((x) => !x.v2.included_in_trend);
   const pendingReviews = includedV2.filter((x) => x.v2.needs_human_review && !x.event.emotion_v2_review
     && !incidents.some((incident) => incident.original_text === x.event.text && incident.risk_review)).length;
-  const v2Daily = weekCalendar.map((day) => {
-    const samples = includedV2.filter((x) => dayKey(x.event.ts) === day).map((x) => x.v2);
+  const v2Daily = rangeCalendar.map((day) => {
+    const samples = includedRange.filter((x) => dayKey(x.event.ts) === day).map((x) => x.v2);
     const dimensions = {};
     for (const name of Object.keys(DIMENSION_WORDS)) {
       dimensions[name] = samples.length

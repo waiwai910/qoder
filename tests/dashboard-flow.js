@@ -15,6 +15,9 @@ const o = await fetch(BASE + '/api/analytics/overview', { headers: H }).then(r =
 check('看板总览', o.elder && o.elder.username === '张桂英');
 check('看板含趋势/情绪/关键词/警报', o.daily.length > 0 && o.emotions.length > 0 && o.keywords.length > 0 && o.incidents.length > 0);
 check('V2 情绪影子模式与数据质量', o.emotion_v2?.mode === 'shadow' && o.data_quality?.versions?.weekly === 'weekly-v2');
+check('情绪变化支持 7/14/30 日历周期', o.emotion_v2?.daily?.length === 30);
+const causeEntries = o.emotions.flatMap(e => e.emotion_analysis_v2?.possible_causes || []);
+check('可能诱因返回可展示结构', causeEntries.length > 0 && causeEntries.every(c => typeof c?.label === 'string' && !c.label.includes('[object Object]')));
 check('他人事件保留原话但排除趋势', o.emotions.some(e => e.evidence.includes('邻居家的猫死了') && e.emotion_analysis_v2?.included_in_trend === false));
 check('警报返回完整对话证据', o.incidents.some(i => i.original_text && i.evidence_context?.length >= 3 && i.judgment?.safety_rule_version));
 const reviewTarget = o.emotions.find(e => e.evidence.includes('孤独，没人管我'));
