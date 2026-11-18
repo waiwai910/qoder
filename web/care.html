@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="zh-CN"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><meta name="theme-color" content="#F7F4EE">
 <title>胖墩儿 — 今日照护</title>
-<link rel="stylesheet" href="/css/style.css?v=20261004b"><link rel="stylesheet" href="/css/elder.css?v=20261117a"></head>
+<link rel="stylesheet" href="/css/style.css?v=20261004b"><link rel="stylesheet" href="/css/elder.css?v=20261118a"></head>
 <body>
 <header class="top-bar simple">
   <div class="brand" aria-label="胖墩儿，今日照护"><img class="brand-avatar" src="/pangdun-avatar-v2.png" alt="胖墩儿头像"><div class="brand-copy"><div class="brand-name">今日照护</div><div class="brand-status"><span class="online-dot"></span>胖墩儿帮您记着</div></div></div>
@@ -17,14 +17,22 @@
     </div>
   </section>
 
+  <button class="care-next hidden" id="careNext" type="button" aria-label="查看下一项提醒">
+    <span class="care-next-label" id="careNextLabel">下一项</span>
+    <strong class="care-next-time" id="careNextTime">--:--</strong>
+    <span class="care-next-title" id="careNextTitle">—</span>
+    <span class="care-next-hint" id="careNextHint">点开可以确认完成、稍后提醒或请家人帮忙</span>
+    <span class="care-next-arrow" aria-hidden="true">›</span>
+  </button>
+
   <div class="care-counts">
     <div class="care-count warn"><b id="cntPending">0</b><span>待提醒</span></div>
     <div class="care-count"><b id="cntWaiting">0</b><span>等您确认</span></div>
     <div class="care-count good"><b id="cntDone">0</b><span>今天已完成</span></div>
   </div>
 
-  <section class="page-card">
-    <h2>⏰ 今天的提醒 <small id="remCount"></small></h2>
+  <section class="page-card care-list-card">
+    <h2><span class="card-heading-icon" aria-hidden="true">⏰</span>今天的提醒 <small id="remCount"></small></h2>
     <div class="rem-list" id="remList"><div class="empty-line">正在加载…</div></div>
     <div class="care-add">
       <button class="imp" type="button" onclick="Elder.openEditor({important:true})">＋ 添加重要事项</button>
@@ -43,8 +51,8 @@
     <div class="rem-list" id="inactiveList"></div>
   </section>
 
-  <section class="page-card">
-    <h2>🛟 需要人帮忙的时候</h2>
+  <section class="page-card help-card">
+    <h2><span class="card-heading-icon" aria-hidden="true">🛟</span>需要人帮忙的时候</h2>
     <p class="card-note">到点提醒里点「需要帮助」，家人会在照护看板上收到求助；身体不舒服、摔倒了，直接回聊天页说一句话，或点「帮我打电话」一键拨给紧急联系人。</p>
     <div class="care-add">
       <button class="gen" type="button" onclick="location.href='/chat.html'">回到聊天</button>
@@ -64,6 +72,9 @@
   document.getElementById('remList').addEventListener('click', onPick);
   document.getElementById('laterList').addEventListener('click', onPick);
   document.getElementById('inactiveList').addEventListener('click', onPick);
+  document.getElementById('careNext').addEventListener('click', function () {
+    if (this.dataset.id) Elder.openSheet(this.dataset.id);
+  });
   function onPick(e) {
     const b = e.target.closest('.rem-item');
     if (b) Elder.openSheet(b.dataset.id);
@@ -104,6 +115,21 @@
     document.getElementById('cntWaiting').textContent = today.filter(function (r) { return r.state === 'triggered' || r.state === 'snoozed'; }).length;
     document.getElementById('cntDone').textContent = today.filter(function (r) { return r.state === 'completed'; }).length;
     document.getElementById('remCount').textContent = today.length ? '共 ' + today.length + ' 项' : '';
+
+    const next = today.find(function (r) { return r.state === 'triggered'; })
+      || today.find(function (r) { return r.state === 'snoozed'; })
+      || today.find(function (r) { return r.state === 'scheduled'; });
+    const nextCard = document.getElementById('careNext');
+    nextCard.classList.toggle('hidden', !next);
+    if (next) {
+      nextCard.dataset.id = next.id;
+      document.getElementById('careNextLabel').textContent = next.state === 'triggered' ? '正在等您确认' : (next.state === 'snoozed' ? '稍后会再次提醒' : '下一项');
+      document.getElementById('careNextTime').textContent = next.state === 'snoozed' && next.snooze_until ? Elder.fmtClock(next.snooze_until) : next.time;
+      document.getElementById('careNextTitle').textContent = next.title;
+      document.getElementById('careNextHint').textContent = next.state === 'triggered'
+        ? '提醒已经到了，点开后选择已完成、稍后提醒或需要帮助'
+        : '点开可以查看详情，也可以修改时间和重复方式';
+    }
 
     const name = (Elder.user && (Elder.user.nickname || Elder.user.username)) || '您';
     const waiting = today.filter(function (r) { return r.state === 'triggered'; }).length;
