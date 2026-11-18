@@ -18,6 +18,7 @@ import { loadPsychEngine, loadShadowModel } from './data.js';
 
 export const DEMO_USERNAME = '张桂英';
 const DEMO_NICKNAME = '张桂英';
+const SEED_VERSION = 2;
 const SEED_TTL_MS = 20 * 3600 * 1000;
 const DAY_MS = 86400000;
 const CST_OFFSET_MS = 8 * 3600 * 1000;
@@ -59,6 +60,7 @@ const SCRIPT = [
   { d: 2, t: '19:20', text: '跟闺女视频了，外孙会背诗了', reply: '哎哟，小家伙真聪明。背的什么诗呀？' },
   { d: 1, t: '08:15', text: '早啊墩墩，今天太阳好', reply: '早啊桂英！太阳好，把被子晒晒，晚上睡着香。' },
   { d: 1, t: '15:00', text: '我把降压药吃了，记着呢', reply: '记着就好，按时吃药比什么都强。' },
+  { d: 1, t: '17:10', text: '邻居家的猫死了，怪可怜的', reply: '听着是挺让人难受的。邻居一定也很舍不得，你有空可以陪她说说话。' },
   { d: 0, t: '-3h', text: '墩墩，今天天气咋样', reply: '今天适合出门走走，不过早晚凉，记得带件外套。' },
   { d: 0, t: '-2h', text: '中午想喝点小米粥', reply: '小米粥养胃，熬得黏糊糊的，配点小菜正好。' },
   { d: 0, t: '-1h', text: '下午打算去楼下坐坐', reply: '去坐坐好，晒晒太阳，跟老街坊聊聊天。' },
@@ -87,7 +89,7 @@ export function seedDemoData(store, { psych, shadow } = {}) {
   let user = store.getUserByUsername(DEMO_USERNAME);
   const now = Date.now();
   if (user) {
-    if (user.demo_seed_ts && now - user.demo_seed_ts < SEED_TTL_MS) return; // 种子仍新鲜
+    if (user.demo_seed_version === SEED_VERSION && user.demo_seed_ts && now - user.demo_seed_ts < SEED_TTL_MS) return; // 种子仍新鲜
     store.resetDemoData(user.id);
   } else {
     const id = store.createUser(DEMO_USERNAME, DEMO_NICKNAME);
@@ -101,6 +103,7 @@ export function seedDemoData(store, { psych, shadow } = {}) {
     emergency_contact_relation: CONTACT.relation,
     emergency_contact_phone: CONTACT.phone,
     demo_seed_ts: now,
+    demo_seed_version: SEED_VERSION,
     is_demo: true,
   });
   user = store.getUserById(user.id);
