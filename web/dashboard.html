@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f4f7fb">
   <title>胖墩儿 · 家庭照护中心</title>
-  <link rel="stylesheet" href="/css/dashboard-v2.css?v=2">
+  <link rel="stylesheet" href="/css/dashboard-v2.css?v=3">
 </head>
 <body>
   <div class="app-frame">
@@ -42,9 +42,10 @@
           <div id="eventList" class="event-list"></div>
         </section>
         <section class="page" id="page-trends" data-page="trends">
-          <div class="page-heading"><div><p class="eyebrow">只与本人比较</p><h1>情绪趋势</h1><p>按会话聚合，展示相对个人近期基线的变化。</p></div><button class="quality-chip" data-detail="quality" id="trendQuality">数据质量</button></div>
-          <div class="period-tabs"><button>7日</button><button class="active">14日</button><button>30日</button></div><div class="dimension-tabs" id="dimensionTabs"></div>
-          <section class="panel chart-panel"><div id="trendChart"></div></section><div id="trendInsights" class="dashboard-grid"></div><p class="medical-note">参考信号，不是医学诊断；置信度不足时不输出确定结论。</p>
+          <div class="page-heading"><div><p class="eyebrow">只与本人比较</p><h1>情绪变化</h1><p>先看本期变化，再查看原话证据和可能诱因。</p></div><button class="quality-chip" data-detail="quality" id="trendQuality">数据质量</button></div>
+          <section id="trendOverview" class="trend-overview-card"></section>
+          <div class="trend-controls"><div><p class="control-label">观察周期</p><div class="period-tabs" id="trendPeriods"><button data-period="7">7日</button><button class="active" data-period="14">14日</button><button data-period="30">30日</button></div></div><div><p class="control-label">选择要查看的情绪</p><div class="emotion-selector-grid" id="dimensionTabs"></div></div></div>
+          <section class="panel chart-panel"><div id="trendChart"></div></section><div id="trendInsights" class="dashboard-grid"></div><p class="medical-note">以上是家庭照护参考信号，不是医学诊断；置信度不足时不输出确定结论。</p>
         </section>
         <section class="page" id="page-weekly" data-page="weekly">
           <div class="page-heading"><div><p class="eyebrow">结构化事实报告</p><h1>照护周报</h1><p id="weeklyPeriod">正在确定统计周期…</p></div><button class="primary-btn" id="weeklyBtn" type="button">重新生成</button></div>
@@ -61,6 +62,6 @@
   <div class="modal-backdrop hidden" id="bindModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="bindTitle"><button class="modal-close" data-close="bindModal">×</button><p class="eyebrow">隐私绑定</p><h2 id="bindTitle">绑定测试老人</h2><p>绑定后仅展示您有权限查看的老人数据。</p><label>您的手机号<input id="bindPhone" type="tel" inputmode="numeric" maxlength="11" placeholder="11 位手机号"></label><label>6 位绑定码<input id="bindCode" inputmode="numeric" maxlength="6" placeholder="由老人端生成"></label><div class="form-grid"><label>称呼（可选）<input id="bindNick" maxlength="20" placeholder="例如：李敏"></label><label>关系<select id="bindRel"><option value="">不填</option><option>女儿</option><option>儿子</option><option>配偶</option><option>亲属</option><option>监护人</option></select></label></div><p class="form-error" id="bindErr"></p><button class="primary-btn block" id="bindOk" type="button">确认绑定</button></div></div>
   <div class="modal-backdrop hidden" id="noteModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="noteTitle"><button class="modal-close" data-close="noteModal">×</button><p class="eyebrow">处理留痕</p><h2 id="noteTitle">处理事件</h2><p id="noteSub"></p><label>处理说明（可选）<textarea id="noteText" maxlength="500" placeholder="写明联系、上门或判断依据，便于家庭复盘。"></textarea></label><p class="form-error" id="noteErr"></p><button class="primary-btn block" id="noteOk" type="button">确认并记录</button></div></div>
   <div class="modal-backdrop hidden" id="reminderModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="reminderTitle"><button class="modal-close" data-close="reminderModal">×</button><p class="eyebrow">由老人或家属确认</p><h2 id="reminderTitle">新建提醒</h2><div id="reminderForm"></div><p class="form-error" id="reminderErr"></p><button class="primary-btn block" id="reminderOk" type="button">保存提醒</button></div></div>
-  <div id="toast" role="status"></div><script src="/js/dashboard-v2.js?v=2" defer></script>
+  <div id="toast" role="status"></div><script src="/js/dashboard-v2.js?v=3" defer></script>
 </body>
 </html>

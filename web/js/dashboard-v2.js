@@ -6,7 +6,7 @@ const DIMENSION_LABELS = { loneliness: '孤独感', sadness: '低落', anxiety: 
 const STATE_LABELS = { scheduled: '未开始', triggered: '待确认', completed: '已完成', snoozed: '稍后', help_requested: '已求助', missed: '超时', cancelled: '已取消', paused: '已暂停', ended: '已结束' };
 const KIND_LABELS = { medication: '用药提醒', activity: '日常活动', appointment: '健康安排', family_call: '沟通陪伴', general: '一般提醒' };
 
-const state = { token: '', bind: readBind(), overview: null, reminders: [], weekly: null, page: 'overview', eventFilter: 'all', dimension: 'loneliness', noteCtx: null, reminderEditing: null };
+const state = { token: '', bind: readBind(), overview: null, reminders: [], weekly: null, page: 'overview', eventFilter: 'all', dimension: 'loneliness', trendPeriod: 14, dimensionTouched: false, noteCtx: null, reminderEditing: null };
 const $ = (id) => document.getElementById(id);
 const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const pct = (value) => `${Math.round(Number(value || 0) * 100)}%`;
@@ -106,7 +106,7 @@ function renderOverview() {
 function metric(label, value, kind, hint) { return `<article class="metric-card ${kind}"><small>${esc(label)}</small><strong>${esc(value)}</strong><span>${esc(hint)}</span></article>`; }
 function reminderMini(item) { const status = displayReminderState(item); const kind = ['completed'].includes(status) ? 'good' : ['triggered', 'snoozed'].includes(status) ? 'warn' : 'neutral'; return `<div class="care-mini"><span class="time-pill">${esc(item.time)}</span><div class="body"><strong>${esc(item.title)}</strong><p>${esc(KIND_LABELS[item.kind] || '照护提醒')} · ${esc(item.created_by === 'elder' ? '老人设置' : '家属设置')}</p></div>${badge(STATE_LABELS[status] || status, kind)}</div>`; }
 function eventMini(item) { const kind = item.level === '紧急' ? 'bad' : ['待处理', '已确认'].includes(item.status) ? 'warn' : 'good'; return `<button class="event-mini" type="button" data-event-id="${item.id}" style="width:100%;border:0;background:transparent;text-align:left"><div class="body"><strong>${esc(item.type)}</strong><p>${esc(item.original_text || item.resolution_note || '事件记录')} · ${fmtTime(item.created_at)}</p></div>${badge(item.status, kind)}</button>`; }
-function renderOverviewTrend() { const values = (state.overview.emotion_v2?.daily || []).map((day) => day.dimensions.loneliness); $('overviewTrend').innerHTML = `<div class="mini-chart">${lineSvg(values, 420, 138, false)}</div><div class="insight-callout">${trendSummary('loneliness')}</div>`; }
+function renderOverviewTrend() { const rows = (state.overview.emotion_v2?.daily || []).slice(-7), dimension = strongestDimension(rows); const values = rows.map((day) => day.dimensions[dimension]); $('overviewTrend').innerHTML = `<div class="mini-chart">${lineSvg(values, 420, 138, false)}</div><div class="insight-callout"><strong>${esc(DIMENSION_LABELS[dimension])}：</strong>${esc(trendSummary(dimension, rows))}</div>`; }
 function renderOverviewQuality() { const quality = state.overview.data_quality || {}; $('overviewQuality').innerHTML = `<div class="quality-ring" style="--p:${quality.score || 0}%"><strong>${quality.score || 0}</strong></div><div class="quality-summary"><h3>${esc(quality.level || '不足')}</h3><p>${esc(quality.summary || '当前数据不足')}</p></div>`; }
 
 function buildEvents() {
@@ -136,12 +136,43 @@ function eventCard(item) {
 }
 
 function renderTrend() {
-  $('dimensionTabs').innerHTML = Object.entries(DIMENSION_LABELS).map(([key, label]) => `<button class="${key === state.dimension ? 'active' : ''}" data-dimension="${key}">${label}</button>`).join('');
-  const quality = state.overview.data_quality || {}; $('trendQuality').textContent = `样本${quality.level || '不足'} · 查看详情`;
-  const rows = state.overview.emotion_v2?.daily || [], values = rows.map((row) => row.dimensions[state.dimension]);
-  const valid = values.filter((value) => value != null), current = valid.at(-1) || 0, baseline = valid.length ? valid.reduce((sum, value) => sum + value, 0) / valid.length : 0;
-  $('trendChart').innerHTML = `<div class="panel-head"><div><p class="eyebrow">${esc(DIMENSION_LABELS[state.dimension])}</p><h2>相对个人基线</h2></div>${badge(valid.length >= 4 ? '可参考' : '数据不足', valid.length >= 4 ? 'good' : 'warn')}</div><div class="trend-metrics"><div class="trend-metric"><small>当前</small><strong>${current.toFixed(2)}</strong></div><div class="trend-metric"><small>个人基线</small><strong>${baseline.toFixed(2)}</strong></div><div class="trend-metric"><small>较基线</small><strong>${current >= baseline ? '+' : ''}${(current - baseline).toFixed(2)}</strong></div><div class="trend-metric"><small>置信度</small><strong>${quality.score || 0}%</strong></div></div>${lineSvg(values, 760, 260, true, rows.map((row) => shortDay(row.day)), baseline)}<div class="legend"><span><i></i>每日会话聚合</span><span><i class="base"></i>个人近期基线</span></div><div class="insight-callout">按一次会话聚合，不按单句重复计数；只与老人本人近期状态比较。</div>`;
-  renderTrendInsights(current, baseline);
+  const rows = selectedTrendRows();
+  if (!state.dimensionTouched) state.dimension = strongestDimension(rows);
+  const quality = state.overview.data_quality || {}, stats = dimensionStats(rows, state.dimension), values = rows.map((row) => row.dimensions[state.dimension]);
+  $('trendQuality').textContent = `样本${quality.level || '不足'} · 查看详情`;
+  document.querySelectorAll('[data-period]').forEach((button) => button.classList.toggle('active', Number(button.dataset.period) === state.trendPeriod));
+  $('dimensionTabs').innerHTML = Object.entries(DIMENSION_LABELS).map(([key, label]) => {
+    const item = dimensionStats(rows, key), level = signalLevel(item.recent);
+    return `<button class="emotion-selector ${key === state.dimension ? 'active' : ''}" data-dimension="${key}" aria-pressed="${key === state.dimension}"><span>${esc(label)}</span><strong>${item.validCount ? esc(level.label) : '暂无数据'}</strong><small>${item.validCount ? `${Math.round(item.recent * 100)}%` : '—'}</small></button>`;
+  }).join('');
+  renderTrendOverview(rows, stats, quality);
+  const enough = stats.validCount >= 4, currentText = stats.current == null ? '—' : `${Math.round(stats.current * 100)}%`, baselineText = stats.baseline == null ? '—' : `${Math.round(stats.baseline * 100)}%`, deltaText = stats.delta == null ? '—' : `${stats.delta > 0 ? '+' : ''}${Math.round(stats.delta * 100)}%`;
+  $('trendChart').innerHTML = `<div class="panel-head trend-chart-head"><div><p class="eyebrow">${esc(DIMENSION_LABELS[state.dimension])}</p><h2>${esc(DIMENSION_LABELS[state.dimension])}变化曲线</h2><p>${esc(stats.validCount ? signalLevel(stats.recent).description : '本期还没有足够的有效会话')}</p></div>${badge(enough ? '可参考' : '数据不足', enough ? 'good' : 'warn')}</div><div class="trend-metrics"><div class="trend-metric"><small>最近一次</small><strong>${currentText}</strong><span>${stats.current == null ? '无样本' : signalLevel(stats.current).label}</span></div><div class="trend-metric"><small>个人基线</small><strong>${baselineText}</strong><span>仅比较本人</span></div><div class="trend-metric"><small>近 3 次变化</small><strong class="${stats.delta > .08 ? 'metric-up' : stats.delta < -.08 ? 'metric-down' : ''}">${deltaText}</strong><span>相对个人基线</span></div><div class="trend-metric"><small>有效数据</small><strong>${stats.validCount}/${rows.length}</strong><span>有样本天数</span></div></div>${stats.validCount ? lineSvg(values, 760, 260, true, rows.map((row) => shortDay(row.day)), stats.baseline) : '<div class="trend-empty"><span>⌁</span><strong>本期暂无可绘制的数据</strong><p>继续自然交流后，这里会按会话展示变化。</p></div>'}<div class="legend"><span><i></i>每日会话聚合</span><span><i class="base"></i>个人近期基线</span></div><div class="insight-callout">按会话聚合，不把连续多句话重复计数；“0%”表示本期未识别到该信号，不代表医学意义上的绝对没有。</div>`;
+  renderTrendInsights(rows, stats);
+}
+function selectedTrendRows() { return (state.overview.emotion_v2?.daily || []).slice(-state.trendPeriod); }
+function dimensionStats(rows, dimension) {
+  const valid = rows.map((row) => row.dimensions?.[dimension]).filter((value) => value != null), recentValues = valid.slice(-3), baselineValues = valid.length >= 6 ? valid.slice(0, -3) : valid;
+  const average = (items) => items.length ? items.reduce((sum, value) => sum + value, 0) / items.length : null;
+  const baseline = average(baselineValues), recent = average(recentValues);
+  return { validCount: valid.length, current: valid.length ? valid.at(-1) : null, baseline, recent, delta: baseline == null || recent == null ? null : recent - baseline };
+}
+function strongestDimension(rows) { return Object.keys(DIMENSION_LABELS).map((key) => { const stats = dimensionStats(rows, key); return { key, value: Math.max(stats.recent ?? 0, Math.abs(stats.delta ?? 0)) }; }).sort((a, b) => b.value - a.value)[0]?.key || 'loneliness'; }
+function signalLevel(value) {
+  if (value == null) return { label: '数据不足', description: '还不能形成可靠的变化判断' };
+  if (value >= .65) return { label: '明显', description: '本期出现较明显信号，建议优先查看原话' };
+  if (value >= .35) return { label: '需留意', description: '本期出现可关注信号，建议结合生活情况判断' };
+  if (value > 0) return { label: '轻微信号', description: '本期仅出现轻微信号，可继续观察' };
+  return { label: '无明显信号', description: '本期未识别到明显信号' };
+}
+function renderTrendOverview(rows, stats, quality) {
+  let tone = 'stable', icon = '✓', title = `${DIMENSION_LABELS[state.dimension]}整体平稳`, action = '保持当前陪伴节奏，继续自然交流。';
+  if (stats.validCount < 3) { tone = 'insufficient'; icon = '…'; title = '数据不足，暂不下结论'; action = '继续积累自然会话，不需要刻意询问或诱导。'; }
+  else if (stats.delta > .08) { tone = 'attention'; icon = '↑'; title = `${DIMENSION_LABELS[state.dimension]}较个人基线上升`; action = '建议今天主动联系一次，并先查看下方原话证据。'; }
+  else if (stats.delta < -.08) { tone = 'improving'; icon = '↓'; title = `${DIMENSION_LABELS[state.dimension]}较个人基线缓解`; action = '可以延续近期有效的陪伴或生活安排。'; }
+  else if (stats.recent === 0) title = '本期未发现明显情绪压力信号';
+  $('trendOverview').className = `trend-overview-card ${tone}`;
+  $('trendOverview').innerHTML = `<div class="trend-overview-icon">${icon}</div><div class="trend-overview-main"><p>本期最值得看的变化</p><h2>${esc(title)}</h2><span>${esc(trendSummary(state.dimension, rows))}</span></div><div class="trend-overview-side"><small>建议家属</small><strong>${esc(action)}</strong><em>${stats.validCount}/${rows.length} 天有样本 · 数据质量${esc(quality.level || '不足')}</em></div>`;
 }
 function lineSvg(values, width, height, labels = false, days = [], baseline = null) {
   const pad = { x: 30, top: 16, bottom: labels ? 28 : 10 }, usableW = width - pad.x * 2, usableH = height - pad.top - pad.bottom;
@@ -150,14 +181,26 @@ function lineSvg(values, width, height, labels = false, days = [], baseline = nu
   if (baseline != null) grid += `<line x1="${pad.x}" y1="${pad.top + (1 - baseline) * usableH}" x2="${width - pad.x}" y2="${pad.top + (1 - baseline) * usableH}" stroke="#0f9f8c" stroke-dasharray="7 5" stroke-width="2"/>`;
   let paths = '', current = [];
   points.forEach((point) => { if (point) current.push(point); else if (current.length) { paths += polyline(current); current = []; } }); if (current.length) paths += polyline(current);
-  const circles = points.filter(Boolean).map((point) => `<circle cx="${point.x}" cy="${point.y}" r="4" fill="#fff" stroke="#194f9b" stroke-width="2"><title>${point.value.toFixed(2)}</title></circle>${labels ? `<text x="${point.x}" y="${height - 7}" text-anchor="middle" font-size="9" fill="#7d899a">${esc(days[point.index] || '')}</text>` : ''}`).join('');
+  const labelStep = Math.max(1, Math.ceil(values.length / 7));
+  const circles = points.filter(Boolean).map((point) => `<circle cx="${point.x}" cy="${point.y}" r="4" fill="#fff" stroke="#194f9b" stroke-width="2"><title>${Math.round(point.value * 100)}%</title></circle>${labels && (point.index % labelStep === 0 || point.index === values.length - 1) ? `<text x="${point.x}" y="${height - 7}" text-anchor="middle" font-size="9" fill="#7d899a">${esc(days[point.index] || '')}</text>` : ''}`).join('');
   return `<svg class="${labels ? 'trend-svg' : ''}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="趋势折线图">${grid}${paths}${circles}</svg>`;
 }
 function polyline(points) { return `<polyline points="${points.map((point) => `${point.x},${point.y}`).join(' ')}" fill="none" stroke="#194f9b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`; }
-function trendSummary(dimension) { const rows = state.overview.emotion_v2?.daily || [], values = rows.map((row) => row.dimensions[dimension]).filter((v) => v != null); if (values.length < 3) return '当前样本不足，继续自然交流后再观察趋势。'; const recent = values.slice(-3).reduce((a, b) => a + b, 0) / Math.min(3, values.length), base = values.reduce((a, b) => a + b, 0) / values.length; return recent > base + .08 ? `近 3 天${DIMENSION_LABELS[dimension]}高于本人近期基线，建议结合原话复核。` : `近 3 天${DIMENSION_LABELS[dimension]}接近本人近期基线。`; }
-function renderTrendInsights(current, baseline) {
-  const emotions = state.overview.emotions || [], causes = emotions.flatMap((item) => item.emotion_analysis_v2?.possible_causes || []).filter(Boolean).slice(0, 3), recovery = emotions.find((item) => /(舒坦|踏实|好多了|热闹)/.test(item.evidence));
-  $('trendInsights').innerHTML = `<section class="panel span-6"><div class="panel-head"><div><p class="eyebrow">解释线索</p><h2>可能诱因</h2></div></div>${causes.length ? causes.map((cause) => `<div class="event-mini"><div class="body"><strong>${esc(cause)}</strong><p>来自原话线索，需要家属结合实际判断</p></div>${badge('证据', 'warn')}</div>`).join('') : empty('暂未发现稳定诱因')}</section><section class="panel span-6"><div class="panel-head"><div><p class="eyebrow">改善迹象</p><h2>恢复信号</h2></div></div>${recovery ? `<div class="quote-box">“${esc(recovery.evidence)}”</div>${badge('原话已保留', 'good')}` : empty('暂未发现明确恢复表达')}</section><section class="panel span-12"><div class="panel-head"><div><p class="eyebrow">谨慎解释</p><h2>趋势解读</h2></div></div><p class="report-text">${esc(trendSummary(state.dimension))} 当前值 ${current.toFixed(2)}，个人基线 ${baseline.toFixed(2)}。该结果仅作为家庭照护线索。</p></section>`;
+function trendSummary(dimension, rows = selectedTrendRows()) { const stats = dimensionStats(rows, dimension); if (stats.validCount < 3) return '当前样本不足，继续自然交流后再观察变化。'; if (stats.delta > .08) return `近 3 次有效会话中，${DIMENSION_LABELS[dimension]}高于本人近期基线。`; if (stats.delta < -.08) return `近 3 次有效会话中，${DIMENSION_LABELS[dimension]}低于本人近期基线，呈缓解迹象。`; return `近 3 次有效会话中，${DIMENSION_LABELS[dimension]}接近本人近期基线。`; }
+function normalizeCauses(emotions) {
+  const entries = emotions.flatMap((item) => {
+    const causes = item.emotion_analysis_v2?.possible_causes;
+    if (Array.isArray(causes)) return causes.map((cause) => typeof cause === 'string' ? { label: cause, evidence: item.evidence, eventId: item.event_id } : { ...cause, evidence: cause.evidence || item.evidence, eventId: item.event_id });
+    if (causes?.labels) return causes.labels.map((label, index) => ({ label, evidence: causes.matched_phrases?.[index] || item.evidence, eventId: item.event_id }));
+    return [];
+  }).filter((item) => item?.label);
+  return [...new Map(entries.map((item) => [`${item.label}|${item.evidence}`, item])).values()];
+}
+function renderTrendInsights(rows, stats) {
+  const start = rows[0]?.day || '0000-00-00', startTs = Date.parse(`${start}T00:00:00+08:00`), allEmotions = (state.overview.emotions || []).filter((item) => Date.parse(item.created_at) >= startTs), included = allEmotions.filter((item) => item.emotion_analysis_v2?.included_in_trend), signals = included.filter((item) => (item.emotion_analysis_v2?.dimensions?.[state.dimension] || 0) > 0).slice(0, 4), causes = normalizeCauses(included).slice(0, 3), recovery = included.find((item) => /(舒坦|踏实|好多了|热闹|放心|开心)/.test(item.evidence));
+  const signalHtml = signals.length ? signals.map((item) => { const value = item.emotion_analysis_v2.dimensions[state.dimension]; return `<button class="change-evidence" type="button" data-event-key="emotion-${item.event_id}"><span class="change-date">${fmtTime(item.created_at)}</span><div><strong>${esc(signalLevel(value).label)} · ${esc(DIMENSION_LABELS[state.dimension])}</strong><p>“${esc(item.evidence)}”</p></div><span class="change-score">${Math.round(value * 100)}% ›</span></button>`; }).join('') : empty(`本期没有识别到${DIMENSION_LABELS[state.dimension]}相关原话`);
+  const causeHtml = causes.length ? causes.map((cause) => `<div class="cause-evidence"><div><strong>${esc(cause.label)}</strong><p>“${esc(cause.evidence || '原话证据已保留')}”</p></div>${badge('待家属判断', 'warn')}</div>`).join('') : empty('暂未发现可解释的稳定诱因');
+  $('trendInsights').innerHTML = `<section class="panel span-7"><div class="panel-head"><div><p class="eyebrow">点击可看完整语境</p><h2>本期相关原话</h2></div><span class="evidence-count">${signals.length} 条</span></div>${signalHtml}</section><section class="panel span-5"><div class="panel-head"><div><p class="eyebrow">解释线索</p><h2>可能诱因</h2></div></div>${causeHtml}<p class="cause-note">诱因来自规则提取，只是线索，必须结合实际生活情况判断。</p></section><section class="panel span-6"><div class="panel-head"><div><p class="eyebrow">改善迹象</p><h2>恢复信号</h2></div></div>${recovery ? `<div class="quote-box">“${esc(recovery.evidence)}”</div><div class="recovery-meta">${badge('原话已保留', 'good')}<span>${fmtTime(recovery.created_at)}</span></div>` : empty('本期暂未发现明确恢复表达')}</section><section class="panel span-6"><div class="panel-head"><div><p class="eyebrow">怎么理解</p><h2>本期结论</h2></div></div><p class="report-text">${esc(trendSummary(state.dimension, rows))}</p><div class="interpretation-grid"><span>最近信号<strong>${stats.recent == null ? '—' : `${Math.round(stats.recent * 100)}%`}</strong></span><span>个人基线<strong>${stats.baseline == null ? '—' : `${Math.round(stats.baseline * 100)}%`}</strong></span></div><p class="cause-note">数值用于同一位老人不同时期的相对比较，不用于人与人之间比较。</p></section>`;
 }
 
 async function loadWeekly(force = false) {
@@ -253,7 +296,8 @@ document.addEventListener('click', (event) => {
   if (event.target.closest('#detailBack')) { closeDetail(); return; }
   const eventButton = event.target.closest('[data-event-id],[data-event-key]'); if (eventButton) { openDetail('event', eventButton.dataset.eventId || eventButton.dataset.eventKey); return; }
   const filter = event.target.closest('[data-filter]'); if (filter) { state.eventFilter = filter.dataset.filter; document.querySelectorAll('[data-filter]').forEach((el) => el.classList.toggle('active', el === filter)); renderEvents(); return; }
-  const dimension = event.target.closest('[data-dimension]'); if (dimension) { state.dimension = dimension.dataset.dimension; renderTrend(); return; }
+  const period = event.target.closest('[data-period]'); if (period) { state.trendPeriod = Number(period.dataset.period) || 14; state.dimensionTouched = false; renderTrend(); return; }
+  const dimension = event.target.closest('[data-dimension]'); if (dimension) { state.dimension = dimension.dataset.dimension; state.dimensionTouched = true; renderTrend(); return; }
   if (event.target.closest('[data-action="contact"]')) { toast('请使用手机拨号或家庭联系方式联系老人'); return; }
   const review = event.target.closest('[data-review]'); if (review) { const current = buildEvents().find((item) => String(item.id) === String(state.detailEventKey)); if (current?.type === '心理安全风险') openNote(current.id, 'review', review.dataset.review === '不确定' ? '继续观察' : review.dataset.review); else if (current?.source_event_id) reviewEmotion(current, review.dataset.review); return; }
   const note = event.target.closest('[data-note-id]'); if (note) { openNote(note.dataset.noteId, note.dataset.noteMode, note.dataset.noteTarget); return; }
