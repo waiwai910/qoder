@@ -322,6 +322,26 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { incident: result.incident });
   }
 
+  if (path === '/api/emotions/review' && method === 'POST') {
+    if (!sessionUser && !bindingCtx) return sendJson(res, 401, { detail: '请重新登录' });
+    const body = JSON.parse((await readBody(req)).toString('utf-8') || '{}');
+    const event = store.getAnalyticsEvent(body.id);
+    if (!event || event.kind !== 'emotion') return sendJson(res, 404, { detail: '情绪信号不存在' });
+    const owner = store.getUserById(event.user_id);
+    if (!canManageElder(owner, sessionUser, bindingCtx)) return sendJson(res, 403, { detail: '无权复核该账号的情绪信号' });
+    const label = String(body.label || '');
+    if (!['准确', '误报', '不确定'].includes(label)) return sendJson(res, 400, { detail: '复核结论只能是 准确 / 误报 / 不确定' });
+    const note = String(body.note || '');
+    if (note.length > 500) return sendJson(res, 400, { detail: '复核备注最多 500 字' });
+    const review = { label, note, by: actorName(owner, sessionUser, bindingCtx), at: Date.now() };
+    const updated = store.updateAnalyticsEvent(event.id, {
+      emotion_v2_review: review,
+      emotion_v2_reviews: [...(event.emotion_v2_reviews || []), review],
+      updated_at: review.at,
+    });
+    return sendJson(res, 200, { event: updated, review });
+  }
+
   if (path === '/api/reminders' && method === 'GET') {
     if (!sessionUser && !bindingCtx) return sendJson(res, 401, { detail: '请重新登录' });
     sweepReminders(store, Date.now());

@@ -173,6 +173,16 @@ export function createStore() {
       if (since) events = events.filter((e) => e.ts >= since);
       return events.slice(-limit);
     },
+    getAnalyticsEvent(id) {
+      return db.analyticsEvents.find((event) => event.id === Number(id)) || null;
+    },
+    updateAnalyticsEvent(id, fields) {
+      const event = db.analyticsEvents.find((item) => item.id === Number(id));
+      if (!event) return null;
+      Object.assign(event, fields);
+      mark();
+      return event;
+    },
 
     // ---- 照护提醒（演示用云端规则；状态机与原版 docs/reminder-domain.md 一致） ----
     saveReminder(reminder) {
