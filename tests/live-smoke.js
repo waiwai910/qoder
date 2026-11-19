@@ -16,6 +16,8 @@ function section(t) { console.log(`\n[${t}]`); }
 
 async function api(path, { method = 'GET', token, body, form } = {}) {
   const headers = {};
+  // Sites 网关校验 Origin（浏览器自带，脚本 fetch 需显式补上）；本地服务忽略该头。
+  if (BASE.startsWith('https://')) headers.Origin = new URL(BASE).origin;
   if (token) headers.Authorization = `Bearer ${token}`;
   let payload;
   if (form) payload = form;

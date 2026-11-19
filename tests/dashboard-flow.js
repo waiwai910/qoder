@@ -3,12 +3,14 @@
  * 需要本地服务已启动。运行：node tests/dashboard-flow.js
  */
 const BASE = process.argv[2] || 'http://localhost:8765';
+// Sites 网关校验 Origin（浏览器自带，脚本 fetch 需显式补上）；本地服务忽略该头。
+const ORIGIN = BASE.startsWith('https://') ? { Origin: new URL(BASE).origin } : {};
 let pass = 0, fail = 0;
 const check = (n, c, d = '') => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (d ? ' — ' + d : '')); } };
 
 const uname = '亲属访客' + Math.random().toString(36).slice(2, 8);
-const login = await fetch(BASE + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: uname, nickname: uname, device_id: 'family-' + uname }) }).then(r => r.json());
-const H = { Authorization: 'Bearer ' + login.session_token, 'Content-Type': 'application/json' };
+const login = await fetch(BASE + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', ...ORIGIN }, body: JSON.stringify({ username: uname, nickname: uname, device_id: 'family-' + uname }) }).then(r => r.json());
+const H = { Authorization: 'Bearer ' + login.session_token, 'Content-Type': 'application/json', ...ORIGIN };
 check('访客自动登录', !!login.session_token);
 
 const o = await fetch(BASE + '/api/analytics/overview', { headers: H }).then(r => r.json());
