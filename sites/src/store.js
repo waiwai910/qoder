@@ -83,6 +83,9 @@ const INCIDENT_COLUMNS = [
   'risk_review', 'risk_reviews',
 ];
 
+/** 情绪信号只允许复核层更新这些列。 */
+const EMOTION_REVIEW_COLUMNS = ['emotion_v2_review', 'emotion_v2_reviews', 'updated_at'];
+
 const USER_FIELDS = [
   'id', 'username', 'nickname', 'age_group', 'city', 'font_size', 'volume',
   'emergency_contact_name', 'emergency_contact_relation', 'emergency_contact_phone',
@@ -671,6 +674,31 @@ export function createStore(db) {
       });
       for (const list of perUser.events.values()) {
         const found = list.find((e) => e.id === numeric);
+        if (found) Object.assign(found, patch);
+      }
+      return true;
+    },
+
+    /**
+     * 情绪信号复核（与 server/store.js 同名方法同语义）：按主键直取，kind 由路由层判定，
+     * 这样非情绪 id 能照原版回「情绪信号不存在」而不是 500。
+     */
+    async getAnalyticsEvent(id) {
+      const rows = rowsOf(await unwrap(
+        db.from('analytics_events').select(columnList('analytics_events')).eq('id', Number(id)).limit(1),
+      ));
+      return rows[0] ? { ...rows[0] } : null;
+    },
+    updateAnalyticsEvent(id, fields) {
+      const patch = {};
+      for (const key of EMOTION_REVIEW_COLUMNS) if (key in fields) patch[key] = fields[key];
+      if (!Object.keys(patch).length) return null;
+      const numeric = Number(id);
+      queue.push({
+        run: () => unwrap(db.from('analytics_events').update(patch).eq('id', numeric).eq('kind', 'emotion')),
+      });
+      for (const list of perUser.events.values()) {
+        const found = list.find((e) => e.kind === 'emotion' && e.id === numeric);
         if (found) Object.assign(found, patch);
       }
       return true;

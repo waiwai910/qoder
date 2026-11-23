@@ -73,9 +73,10 @@ const DIST_PATCHES = [
     `    ? \`http://\${host}:\${window.location.port || 8765}\` : '${API_PREFIX}';`,
   ],
   [
-    'dashboard.html',
-    `  ? \`http://\${host}:\${location.port || 8765}\` : '';`,
-    `  ? \`http://\${host}:\${location.port || 8765}\` : '${API_PREFIX}';`,
+    // 看板基址原在 dashboard.html 内联，现挪到 js/dashboard-v2.js 顶层 const。
+    'js/dashboard-v2.js',
+    ` ? \`http://\${host}:\${location.port || 8765}\` : '';`,
+    ` ? \`http://\${host}:\${location.port || 8765}\` : '${API_PREFIX}';`,
   ],
   [
     'js/emergency.js',

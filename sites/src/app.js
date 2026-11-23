@@ -261,6 +261,7 @@ export function application({ db }) {
       const isFamilyRoute = path.startsWith('/api/bind/me')
         || path.startsWith('/api/bind/revoke')
         || path.startsWith('/api/analytics/')
+        || path.startsWith('/api/emotions/')
         || path.startsWith('/api/incidents')
         || path.startsWith('/api/reminders');
       if (isFamilyRoute && !sessionUser && !bindingCtx) {
@@ -359,6 +360,31 @@ export function application({ db }) {
         if (result.error) throw new HttpError(400, result.error);
         store.updateIncident(incident.id, result.incident);
         return json(200, { incident: result.incident });
+      }
+
+      // 情绪信号家属复核：语义与 server/index.js 的同名路由逐条对齐（401→404→403→400→400）。
+      if (path === '/api/emotions/review' && request.method === 'POST') {
+        const body = await readJsonBody(request);
+        const event = await store.getAnalyticsEvent(body.id);
+        if (!event || event.kind !== 'emotion') throw new HttpError(404, '情绪信号不存在');
+        await store.load({ users: [event.user_id] });
+        const owner = store.getUserById(event.user_id);
+        if (!canManageElder(owner, sessionUser, bindingCtx)) throw new HttpError(403, '无权复核该账号的情绪信号');
+        const label = String(body.label || '');
+        if (!['准确', '误报', '不确定'].includes(label)) throw new HttpError(400, '复核结论只能是 准确 / 误报 / 不确定');
+        const note = String(body.note || '');
+        if (note.length > 500) throw new HttpError(400, '复核备注最多 500 字');
+        const review = { label, note, by: actorName(owner, sessionUser, bindingCtx), at: Date.now() };
+        const emotion_v2_reviews = [...(event.emotion_v2_reviews || []), review];
+        store.updateAnalyticsEvent(event.id, {
+          emotion_v2_review: review,
+          emotion_v2_reviews,
+          updated_at: review.at,
+        });
+        return json(200, {
+          event: { ...event, emotion_v2_review: review, emotion_v2_reviews, updated_at: review.at },
+          review,
+        });
       }
 
       if (path === '/api/reminders' && request.method === 'GET') {

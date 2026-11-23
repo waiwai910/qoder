@@ -25,6 +25,7 @@ export const TABLE_COLUMNS = {
     'psychological_risk', 'shadow_prediction', 'trigger_word', 'category', 'contact_name',
     'contact_phone', 'level_incident', 'status', 'notified_whom', 'resolution_note',
     'acknowledged_by', 'resolved_at', 'updated_at', 'risk_review', 'risk_reviews',
+    'emotion_v2_review', 'emotion_v2_reviews',
     'source_reminder_id', 'ts',
   ],
   reminders: [

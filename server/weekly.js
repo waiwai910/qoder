@@ -22,7 +22,7 @@ export function weekStartOf(now = Date.now()) {
 
 /** 确定性事实（全部来自与看板相同的聚合口径，LLM 只负责措辞）。 */
 export function buildWeeklyFacts(store, elderId, now = Date.now()) {
-  const o = buildOverview(store, elderId);
+  const o = buildOverview(store, elderId, now);
   const reminders = store.listReminders(elderId);
   const { week_start_ts } = weekStartOf(now);
   const weekEndTs = week_start_ts + 7 * DAY_MS;

@@ -127,7 +127,8 @@ function emptyOverview() {
   };
 }
 
-export function buildOverview(store, elderId = null) {
+/** 看板总览。now 可注入以便测试复算；不传仍是 Date.now()，线上口径不变。 */
+export function buildOverview(store, elderId = null, now = Date.now()) {
   const elder0 = elderId != null ? store.getUserById(elderId) : store.getUserByUsername(DEMO_USERNAME);
   if (!elder0) return emptyOverview();
   const isDemo = Boolean(elder0.is_demo);
@@ -135,7 +136,6 @@ export function buildOverview(store, elderId = null) {
     ? '本页为演示数据，展示虚构老人「张桂英」的照护记录，不包含任何真实访客的聊天。'
     : '本页展示您绑定的测试账号的实时照护数据，仅绑定者可见；解除绑定后回到演示视图。';
 
-  const now = Date.now();
   const todayKey = dayKey(now);
   const todayStart = dayStart(todayKey);
   const weekSince = todayStart - 6 * DAY_MS;

@@ -15,7 +15,7 @@ check('访客自动登录', !!login.session_token);
 
 const o = await fetch(BASE + '/api/analytics/overview', { headers: H }).then(r => r.json());
 check('看板总览', o.elder && o.elder.username === '张桂英');
-const dashboardHtml = await fetch(BASE + '/dashboard.html').then(r => r.text());
+const dashboardHtml = await fetch(BASE.replace(/\/functions\/v1\/app$/, '') + '/dashboard.html').then(r => r.text());
 check('亲属端有独立照护入口与页面', dashboardHtml.includes('data-nav="care"') && dashboardHtml.includes('id="page-care"') && dashboardHtml.includes('id="carePlanList"'));
 check('看板含趋势/情绪/关键词/警报', o.daily.length > 0 && o.emotions.length > 0 && o.keywords.length > 0 && o.incidents.length > 0);
 check('V2 情绪影子模式与数据质量', o.emotion_v2?.mode === 'shadow' && o.data_quality?.versions?.weekly === 'weekly-v2');
