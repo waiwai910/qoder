@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="zh-CN"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><meta name="theme-color" content="#F7F4EE">
 <title>胖墩儿 — 我的</title>
-<link rel="stylesheet" href="/css/style.css?v=20261004b"><link rel="stylesheet" href="/css/elder.css?v=20261117a"></head>
+<link rel="stylesheet" href="/css/style.css?v=20261004b"><link rel="stylesheet" href="/css/elder.css?v=20261118a"></head>
 <body>
 <header class="top-bar simple">
   <div class="brand" aria-label="胖墩儿，我的"><img class="brand-avatar" src="/pangdun-avatar-v2.png" alt="胖墩儿头像"><div class="brand-copy"><div class="brand-name">我的</div><div class="brand-status"><span class="online-dot"></span>账号与安全设置</div></div></div>
@@ -9,19 +9,20 @@
 </header>
 
 <main class="elder-page">
-  <section class="page-card">
+  <section class="mine-profile-card">
     <div class="mine-hero">
       <img src="/pangdun-avatar-v2.png" alt="胖墩儿">
       <div>
         <h1 id="mineName">—</h1>
         <p id="mineSub">正在加载账号信息…</p>
+        <span class="profile-safe"><span class="online-dot"></span><span id="profileSafeText">账号连接正常</span></span>
         <button class="mine-link hidden" type="button" id="mineNameHint" onclick="openNickname()">未设置？点这里设置称呼 ›</button>
       </div>
     </div>
   </section>
 
-  <section class="page-card">
-    <h2>🛟 紧急联系人 <small>不舒服或摔倒时一键拨号</small></h2>
+  <section class="page-card priority-card">
+    <h2><span class="card-heading-icon" aria-hidden="true">🛟</span>紧急联系人 <small>不舒服或摔倒时一键拨号</small></h2>
     <div id="contactList"><div class="empty-line">正在加载…</div></div>
     <div class="care-add">
       <button class="imp" type="button" onclick="Emergency.quickCall()">一键呼叫联系人 1</button>
@@ -31,8 +32,8 @@
   </section>
 
   <section class="page-card">
-    <h2>👨‍👩‍👧 邀请家人 <small>家人绑定后能看到您的照护看板</small></h2>
-    <p class="card-note">生成一个 6 位绑定码，交给家人。家人在看护看板点「绑定测试老人」，输入自己的手机号和这个码，就能看到您的提醒、情绪趋势和警报，还能帮您设置提醒、处理警报。</p>
+    <h2><span class="card-heading-icon" aria-hidden="true">👨‍👩‍👧</span>家人与绑定 <small>让家人一起照护您</small></h2>
+    <p class="card-note">生成一个 6 位绑定码并告诉家人。绑定后，家人可以查看照护情况、设置提醒并及时处理警报。</p>
     <div class="care-add">
       <button class="imp" type="button" id="bindBtn" onclick="issueCode()">生成绑定码</button>
       <button class="gen" type="button" onclick="location.href='/dashboard.html'">打开照护看板</button>
@@ -46,7 +47,7 @@
   </section>
 
   <section class="page-card">
-    <h2>🔎 看得更清楚</h2>
+    <h2><span class="card-heading-icon" aria-hidden="true">🔎</span>看得清、听得见</h2>
     <span class="field-label">文字大小</span>
     <div class="seg-row" id="fontSeg">
       <button type="button" data-size="24">标准</button>
@@ -60,19 +61,19 @@
     <p class="card-note">字号和朗读开关会记在这台设备上，换页也不会变回去。</p>
   </section>
 
-  <section class="page-card">
-    <h2>🛡 安全与边界 <small>网页版能做什么、不能做什么</small></h2>
+  <details class="page-card mine-disclosure">
+    <summary><span><span class="card-heading-icon" aria-hidden="true">🛡</span><b>安全与隐私说明</b><small>了解提醒、求助和数据保护</small></span><span class="summary-arrow" aria-hidden="true">›</span></summary>
     <div class="safety-list">
-      <div><b>提醒需要页面开着。</b>网页版靠页面轮询触发全屏提醒和朗读；关掉页面或手机锁屏久了就收不到。原生 App 有系统闹钟和全屏通知，锁屏也能响。</div>
-      <div><b>超时会自动通知家人。</b>提醒到点后 30 分钟（可改）加 5 分钟宽限仍未确认，会记为「已超时」并给家人生成一条警报。</div>
-      <div><b>胖墩儿不动提醒。</b>大模型不能创建、修改或取消提醒，只有您和家人点按钮才行。</div>
-      <div><b>心理风险有硬规则。</b>说到不想活这类话，固定安全话术和联系人会立刻出现，不等大模型回答；家人可在看板上复核这条警报是否属实。</div>
-      <div><b>数据只给该看的人。</b>未绑定的访客在看板上只能看到演示老人「张桂英」的虚构数据，看不到您的聊天和情绪记录。</div>
+      <div><b>提醒页面要保持打开。</b>网页版在页面打开时才能全屏提醒和朗读；手机锁屏较久可能收不到。原生 App 锁屏后也能提醒。</div>
+      <div><b>长时间没确认会通知家人。</b>提醒到点后超过设定时间仍未确认，会记为「已超时」，家属端会出现警报。</div>
+      <div><b>提醒必须由人来设置。</b>胖墩儿不会自己创建、修改或取消提醒，只有您和已绑定家人可以操作。</div>
+      <div><b>危险表达优先保护安全。</b>如果听到明确的自伤或死亡意愿，会先显示固定安全提示和联系人，让家人及时复核。</div>
+      <div><b>数据只给有权限的人。</b>未绑定访客只能看到演示数据，看不到您的真实聊天、提醒和情绪记录。</div>
     </div>
-  </section>
+  </details>
 
-  <section class="page-card">
-    <h2>🚪 账号</h2>
+  <section class="page-card account-card">
+    <h2><span class="card-heading-icon" aria-hidden="true">⚙️</span>账号与设备</h2>
     <div class="mine-row">
       <div class="grow"><div class="k">称呼</div><div class="v" id="nickValue">—</div></div>
       <button class="mine-link" type="button" onclick="openNickname()">设置 ›</button>
@@ -294,6 +295,10 @@ async function loadBindings() {
   try {
     var data = await Elder.api('/api/bind/list');
     var list = data.bindings || [];
+    var safeText = document.getElementById('profileSafeText');
+    if (safeText) safeText.textContent = list.length
+      ? '已绑定 ' + list.length + ' 位家人 · 照护连接正常'
+      : '尚未绑定家人 · 账号连接正常';
     document.getElementById('bindList').innerHTML = list.length
       ? '<p class="card-note">已绑定的家人（' + list.length + '）</p>' + list.map(function (b) {
           return '<div class="bind-item"><b>' + Elder.esc(b.nickname || b.relation || '家人') + '</b>'

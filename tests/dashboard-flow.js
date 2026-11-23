@@ -15,7 +15,20 @@ check('访客自动登录', !!login.session_token);
 
 const o = await fetch(BASE + '/api/analytics/overview', { headers: H }).then(r => r.json());
 check('看板总览', o.elder && o.elder.username === '张桂英');
+const dashboardHtml = await fetch(BASE + '/dashboard.html').then(r => r.text());
+check('亲属端有独立照护入口与页面', dashboardHtml.includes('data-nav="care"') && dashboardHtml.includes('id="page-care"') && dashboardHtml.includes('id="carePlanList"'));
 check('看板含趋势/情绪/关键词/警报', o.daily.length > 0 && o.emotions.length > 0 && o.keywords.length > 0 && o.incidents.length > 0);
+check('V2 情绪影子模式与数据质量', o.emotion_v2?.mode === 'shadow' && o.data_quality?.versions?.weekly === 'weekly-v2');
+check('情绪变化支持 7/14/30 日历周期', o.emotion_v2?.daily?.length === 30);
+const causeEntries = o.emotions.flatMap(e => e.emotion_analysis_v2?.possible_causes || []);
+check('可能诱因返回可展示结构', causeEntries.length > 0 && causeEntries.every(c => typeof c?.label === 'string' && !c.label.includes('[object Object]')));
+check('他人事件保留原话但排除趋势', o.emotions.some(e => e.evidence.includes('邻居家的猫死了') && e.emotion_analysis_v2?.included_in_trend === false));
+check('警报返回完整对话证据', o.incidents.some(i => i.original_text && i.evidence_context?.length >= 3 && i.judgment?.safety_rule_version));
+const reviewTarget = o.emotions.find(e => e.evidence.includes('孤独，没人管我'));
+const reviewed = await fetch(BASE + '/api/emotions/review', { method: 'POST', headers: H, body: JSON.stringify({ id: reviewTarget.event_id, label: '准确' }) }).then(r => r.json());
+check('家属复核情绪信号可持久化', reviewed.review?.label === '准确' && reviewed.review?.by);
+const afterReview = await fetch(BASE + '/api/analytics/overview', { headers: H }).then(r => r.json());
+check('复核结果回到 V2 数据', afterReview.emotions.some(e => e.event_id === reviewTarget.event_id && e.emotion_analysis_v2?.family_review?.label === '准确'));
 
 const rem = await fetch(BASE + '/api/reminders?user_id=' + o.elder.id, { headers: H }).then(r => r.json());
 check('演示老人提醒列表', rem.reminders.length >= 4);

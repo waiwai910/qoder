@@ -95,14 +95,15 @@ Server Functions（实现 §6 全部路由；注入适配器调用 core/pipeline
 - `web/`（静态发布）：`index.html` `chat.html` `care.html` `mine.html` `dashboard.html`
   `css/`（含 `elder.css`）`js/`（含 `elder.js`）头像
 - `tests/`（验收）：`run-all.js`（离线 165 项，含 `care-domain.js` 照护域 87 项）
-  `live-smoke.js`（33 项）`dashboard-flow.js`（10 项）
+  `live-smoke.js`（33 项）`dashboard-flow.js`（18 项）
 
 ---
 
 ## 4. 站点数据库 schema
 
 用 `create_database_migration` + `apply_database_migration` 建表（字段对齐 `server/store.js`）。
-建议表名与列：
+建议表名与列（下列 10 张业务表，加上 `sites/src/store.js` 领取互斥锁用的 `locks`(id/taken_at/reason)，
+共 **11 张**；`sites/migration.sql` 已按此落地）：
 
 - `users`：id(pk)、username(unique)、nickname、age_group、city、font_size、volume、
   emergency_contact_name/relation/phone、emergency_contact_2_name/relation/phone、
@@ -271,6 +272,10 @@ is_emergency, psychological_risk?}`；紧急时 `emergency` 含
 
 **严禁**把密钥写进前端代码、静态文件或 git。本地 `.env` 已 gitignore。
 
+实测：真正需要填值的只有 **6 个**——`PANGDUNER_LLM_API_KEY`、`PANGDUNER_DASHSCOPE_API_KEY`、
+`PANGDUNER_AMAP_KEY`、`PANGDUNER_WEATHER_API_KEY`、`PANGDUNER_WEATHER_API_HOST`、`PANGDUNER_DIDI_MCP_KEY`，
+站点侧均已配置且 `sync_state: synced`；上面其余名称是可选覆盖项，不填即走默认，未配置也不算缺失。
+
 ---
 
 ## 9. 演示数据种子 + 亲属看板聚合（隐私关键）
@@ -315,6 +320,9 @@ is_emergency, psychological_risk?}`；紧急时 `emergency` 含
 4. 保留站点 AI 内容标识（合规，不可去除）。
 5. 记录公网 URL 用于天池作品帖。草稿改动不会自动更新已发布版，需重新 publish。
 6. 用量合并计算、超额可能限制公开访问——发布后关注 `get_analytics`/配额。
+7. 实测状态（2026-11-23）：第 2、3 步已完成，站点**已发布成功**且公开访问开启，
+   公网地址 `https://pangduner-z1e9073vu98.qoder.zone`；数据库 11 张表、Secrets 6 个均在位。
+   线上复验统一走 §12 的 `node tests/remote.mjs https://<公网域名>`，本地同契约宿主也能用同一入口。
 
 ---
 
@@ -326,13 +334,14 @@ is_emergency, psychological_risk?}`；紧急时 `emergency` 含
 以及照护域 87 项（`tests/care-domain.js`：提醒新建校验/七态状态机/云端巡检注入 now/
 警报流转与心理复核/周报事实·模板·LLM·缓存·兜底）。
 
-在线（部署后对公网域名跑）：`node tests/remote.mjs https://<站点域名>` → 一次跑完 `live-smoke`
-**33 项**（真实 LLM 对话、紧急/高危 HTTP 链路、**隐私金丝雀**、提醒状态机、语音登录）与
-`dashboard-flow` **10 项**看板流程，两者都必须 **0 失败**；末尾加套件名可只跑一个。
-别直接拿公网域名跑这两条老命令：公网业务路由挂在 `/functions/v1/app` 前缀下（根域同源 `/api/*` 是 404），
-且网关要求 POST 带 `Origin: scheme://host`，缺了回 403 `sites_gateway_origin_forbidden`。
-`remote.mjs` 兜的就是这两个坑：拼 base、给目标站的请求补 Origin，再把原脚本喂进去；本地宿主同样能跑
-（`node tests/remote.mjs http://127.0.0.1:8791`）。
+在线（部署后对公网 URL 跑）：`node tests/remote.mjs https://<站点域名>` → 一次跑完 `live-smoke` **33 项**
+（真实 LLM 对话、紧急/高危 HTTP 链路、**隐私金丝雀**、提醒状态机、语音登录）与 `dashboard-flow` **18 项**
+看板流程（亲属端照护入口、V2 情绪影子与数据质量、家属复核可持久化、警报对话证据、提醒状态流转），
+两者都必须 **0 失败**；末尾加套件名可只跑一个。
+别直接拿公网 URL 跑 `node tests/live-smoke.js <baseUrl>` / `node tests/dashboard-flow.js <baseUrl>` 这两条老命令：
+公网业务路由挂在 `/functions/v1/app` 前缀下（根域同源 `/api/*` 是 404），且网关要求 POST 带
+`Origin: scheme://host`，缺了回 403 `sites_gateway_origin_forbidden`。`remote.mjs` 兜的就是这两个坑：拼 base、
+给目标站的请求补 Origin，再把原脚本喂进去；本地宿主同样能跑（`node tests/remote.mjs http://127.0.0.1:8791`）。
 
 人工：打开公网首页→登录→聊天→「我摔倒了」触发一键拨号→「我真的不想活了」触发固定安全回复→
 老人端「今日照护」建提醒/处理到点浮层、「我的」生成绑定码→

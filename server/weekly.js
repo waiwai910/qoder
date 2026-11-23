@@ -4,13 +4,13 @@
  * 后端从未生成过周报（weekly_reports 是死表）。这里升级为：
  * 确定性统计事实（与看板同一口径）→ LLM 撰写周报 → 失败时回退原模板文案。
  * 隐私：只为演示老人或已绑定测试账号生成，绝不触碰未绑定用户。
- * 缓存：同一老人同一周（周一为界）12 小时内复用，force=1 可重新生成。
+ * 缓存：同一老人同一周按最新事件、提醒版本、算法与模板版本复用；任一变化立即失效。
  */
-import { buildOverview } from './analytics.js';
+import { buildOverview, EMOTION_ALGORITHM_VERSION } from './analytics.js';
 import { dayKey, dayStart, DAY_MS, CST_OFFSET_MS } from './reminders.js';
 import { looksIncomplete } from '../core/persona.js';
 
-const CACHE_TTL_MS = 12 * 3600000;
+export const WEEKLY_TEMPLATE_VERSION = 'weekly-v2';
 
 /** 本周周一（CST）的日期键与起始时间戳。 */
 export function weekStartOf(now = Date.now()) {
@@ -24,10 +24,20 @@ export function weekStartOf(now = Date.now()) {
 export function buildWeeklyFacts(store, elderId, now = Date.now()) {
   const o = buildOverview(store, elderId);
   const reminders = store.listReminders(elderId);
-  const incidents = o.incidents || [];
+  const { week_start_ts } = weekStartOf(now);
+  const weekEndTs = week_start_ts + 7 * DAY_MS;
+  const weekMessages = store.getConversationHistory(elderId, 2000)
+    .filter((message) => message.role === 'user' && message.ts >= week_start_ts && message.ts < weekEndTs);
+  const incidents = (o.incidents || []).filter((i) => {
+    const ts = Date.parse(i.created_at);
+    return ts >= week_start_ts && ts < weekEndTs;
+  });
   const topKeywords = (o.keywords || []).slice(0, 8).map((k) => `${k.keyword}×${k.count}`);
   const daily = o.daily || [];
-  const weekDaily = daily.slice(-7);
+  const weekDaily = daily.filter((d) => {
+    const ts = dayStart(d.day);
+    return ts >= week_start_ts && ts < weekEndTs;
+  });
   const avgScore = weekDaily.length
     ? Math.round(weekDaily.reduce((s, d) => s + d.score, 0) / weekDaily.length) : null;
   const worstDay = weekDaily.length
@@ -37,8 +47,8 @@ export function buildWeeklyFacts(store, elderId, now = Date.now()) {
     is_demo: Boolean(o.elder && o.elder.is_demo),
     risk_level: o.elder ? o.elder.risk_level : '正常',
     today_status: o.elder ? o.elder.today_status : '',
-    week_conversations: o.week_conversations,
-    week_active_days: o.week_active_days,
+    week_conversations: weekMessages.length,
+    week_active_days: new Set(weekMessages.map((message) => dayKey(message.ts))).size,
     week_positive_ratio: o.week_positive_ratio,
     week_negative_ratio: o.week_negative_ratio,
     consecutive_negative_days: o.consecutive_negative_days,
@@ -51,18 +61,37 @@ export function buildWeeklyFacts(store, elderId, now = Date.now()) {
     reminders_completed: reminders.filter((r) => r.state === 'completed').length,
     reminders_missed: reminders.filter((r) => r.state === 'missed').length,
     reminders_help: reminders.filter((r) => r.state === 'help_requested').length,
+    reminders_snoozed: reminders.filter((r) => r.state === 'snoozed').length,
+    reminder_completion_rate: reminders.length
+      ? Math.round(reminders.filter((r) => r.state === 'completed').length / reminders.length * 100) : 0,
+    incidents_new: incidents.length,
+    incidents_resolved: incidents.filter((i) => i.status === '已解决').length,
+    incidents_false_alarm: incidents.filter((i) => i.status === '误报').length,
+    evidence_quotes: (o.emotions || [])
+      .filter((e) => e.emotion_analysis_v2?.included_in_trend && e.evidence)
+      .slice(0, 2).map((e) => e.evidence),
+    data_quality: o.data_quality,
+    algorithm_version: EMOTION_ALGORITHM_VERSION,
+    template_version: WEEKLY_TEMPLATE_VERSION,
     top_keywords: topKeywords,
   };
 }
 
+function cacheSignature(store, elderId, facts, weekStart) {
+  const events = store.getAnalyticsEvents({ userId: elderId, limit: 5000 });
+  const latestEvent = events.reduce((max, event) => Math.max(max, event.updated_at || event.ts || 0), 0);
+  const latestReminderVersion = store.listReminders(elderId)
+    .reduce((sum, reminder) => sum + Number(reminder.version || 0), 0);
+  return [elderId, weekStart, latestEvent, latestReminderVersion,
+    EMOTION_ALGORITHM_VERSION, WEEKLY_TEMPLATE_VERSION].join(':');
+}
+
 /** 原项目端侧模板的等价兜底文案（LLM 不可用时保证周报仍有内容）。 */
 export function templateReport(facts) {
-  const pos = Math.round((facts.week_positive_ratio || 0) * 100);
-  const neg = Math.round((facts.week_negative_ratio || 0) * 100);
   const parts = [
     `${facts.nickname || '老人'}近一周状态总体${facts.risk_level === '正常' ? '平稳' : '需要留意'}，` +
     `共进行 ${facts.week_conversations} 次有效交流（${facts.week_active_days} 天）。` +
-    `积极情绪占比 ${pos}%，消极 ${neg}%。`,
+    `当前数据质量为${facts.data_quality?.level || '不足'}，情绪变化仅作为家庭照护参考。`,
   ];
   if (facts.consecutive_negative_days >= 2) {
     parts.push(`已连续 ${facts.consecutive_negative_days} 天情绪偏低，建议多打电话或上门看看。`);
@@ -100,10 +129,10 @@ export async function generateWeeklyReport(store, elderId, llm, { now = Date.now
   const elder = store.getUserById(elderId);
   if (!elder) return { error: '老人账号不存在' };
   const { week_start } = weekStartOf(now);
-  const cached = store.getWeeklyReport(elderId, week_start);
-  if (cached && !force && now - cached.generated_at < CACHE_TTL_MS) return cached;
-
   const facts = buildWeeklyFacts(store, elderId, now);
+  const signature = cacheSignature(store, elderId, facts, week_start);
+  const cached = store.getWeeklyReport(elderId, week_start);
+  if (cached && !force && cached.cache_signature === signature) return cached;
   let reportText = '';
   let aiGenerated = false;
   try {
@@ -126,6 +155,9 @@ export async function generateWeeklyReport(store, elderId, llm, { now = Date.now
     elder_id: Number(elderId), week_start,
     report_text: reportText, ai_generated: aiGenerated,
     facts, generated_at: now,
+    cache_signature: signature,
+    algorithm_version: EMOTION_ALGORITHM_VERSION,
+    template_version: WEEKLY_TEMPLATE_VERSION,
   };
   store.saveWeeklyReport(record);
   return record;

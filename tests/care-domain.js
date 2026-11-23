@@ -283,7 +283,7 @@ export async function run(check, section) {
     check('周报调用带 maxTokens/timeout 覆盖', seenOpts && seenOpts.maxTokens === 2048 && seenOpts.timeoutMs === 60000);
     check('周报落库 week_start', r1.week_start === '2026-11-16' && store.reports.length === 1);
     const r2 = await generateWeeklyReport(store, 7, llm, { now: NOW + 1000 });
-    check('12 小时内命中缓存不重复调 LLM', calls === 1 && r2.generated_at === r1.generated_at);
+    check('事实签名未变化时命中缓存', calls === 1 && r2.generated_at === r1.generated_at);
     const r3 = await generateWeeklyReport(store, 7, llm, { now: NOW + 2000, force: true });
     check('force=1 重新生成', calls === 2 && r3.generated_at === NOW + 2000);
   }
