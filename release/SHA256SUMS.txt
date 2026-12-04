@@ -1,0 +1,2 @@
+ba03db744efd45a5173e31d185c8526c9a8e07eb8f77026eda9104169a7b4ca9  pangduner-caregiver-v1.0.0.apk
+6da0b11deaebc0d85c487a930b0fb3c3b66908a1997c5bbe301c4e764dfe70c3  pangduner-elder-v0.1.2.apk

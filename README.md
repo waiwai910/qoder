@@ -13,6 +13,12 @@
 登录用任意手机号 + 页面显示的「原型验证码」（当前未接短信服务，验证码直接展示在页面上）。
 看板默认展示虚构老人**张桂英**的演示数据；评委可在老人端「我的」页生成 6 位绑定码，**自助绑定自己的测试账号**，体验完整闭环。
 
+## Android 离线提醒体验
+
+原生老人端和亲属端 APK 已放在 [`release/`](release/)；评委可用它验证网页关闭或老人手机断网后，已经同步到本地的提醒仍能按时触发。安装步骤、权限说明、能力边界和 SHA-256 校验值见 [`release/README.md`](release/README.md)。
+
+用于答辩和 PPT 的原生端、离线提醒、本地 ASR/OCR 能力摘要见 [`docs/ppt-materials.md`](docs/ppt-materials.md)。
+
 ## 它是什么
 
 **老人端**：大字号、按住说话、拍照识字。会听戏、会拉家常，说话带温度。
@@ -77,6 +83,7 @@ node tests/remote.mjs https://<站点域名>                  # 公网回归：�
 | `sites/` | **Qoder Sites 部署层**：`BUILD_SPEC.md`（施工合同）、`migration.sql`、`src/`（适配器与路由）、`dev/`（离线校验工具） |
 | `tests/` | 离线测试、在线冒烟、看板流程、公网回归入口 |
 | `docs/` | 部署交接手册、论坛帖草稿 |
+| `release/` | 原生老人端 / 亲属端 APK、安装说明与完整性校验 |
 | `reference/` | 原始 Python / FastAPI 版本，仅作对照，不参与部署 |
 
 ## 部署到 Qoder Sites
