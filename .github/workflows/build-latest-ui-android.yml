@@ -1,0 +1,71 @@
+name: Build latest Pangduner Android apps
+
+on:
+  push:
+    branches:
+      - 'codex/latest-ui-build-20261204'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout merged latest UI
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Verify recovered Codex UI changes
+        shell: bash
+        run: |
+          grep -q 'login-font-panel' web/index.html
+          grep -q 'chooseLoginFontSize' web/js/chat.js
+          node --check web/js/chat.js
+          node tests/run-all.js
+
+      - name: Build Sites-compatible web assets
+        run: node sites/build.mjs
+
+      - name: Embed latest web assets in Android
+        shell: bash
+        run: |
+          mkdir -p android_webview/app/src/main/assets
+          cp -R sites/app/dist/. android_webview/app/src/main/assets/
+          grep -q "Chat.apiBase = '/functions/v1/app'" android_webview/app/src/main/assets/js/chat.js
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build elder and caregiver APKs
+        run: gradle -p android_webview :app:assembleElderDebug :app:assembleCaregiverDebug --no-daemon --stacktrace
+
+      - name: Upload elder APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pangduner-latest-elder
+          path: android_webview/app/build/outputs/apk/elder/debug/app-elder-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload caregiver APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pangduner-latest-caregiver
+          path: android_webview/app/build/outputs/apk/caregiver/debug/app-caregiver-debug.apk
+          if-no-files-found: error
+          retention-days: 7

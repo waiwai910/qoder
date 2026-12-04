@@ -17,6 +17,8 @@ const Chat = {
 // 早就是按"要跨会话保留"来存的，这里跟上。
 const LOGIN_KEY = 'pangduner_user';
 const DEVICE_KEY = 'pangduner_device_id';
+const FONT_PREF_KEY = 'pangduner_font_size';
+let fontChoiceTouched = false;
 
 function currentDeviceId() {
   try {
@@ -125,6 +127,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  // 登录前也使用老人自己选过的字号；没有单独选择时回退到账号设置，再回退标准字号。
+  let preferredFontSize = savedUser && savedUser.font_size;
+  try { preferredFontSize = localStorage.getItem(FONT_PREF_KEY) || preferredFontSize; } catch (e) {}
+  applyFontSize(preferredFontSize || 24);
+
   // 加载历史聊天记录
   loadChatHistory();
   initializeNewInterface();
@@ -156,7 +163,7 @@ function initializeNewInterface() {
   }
   const toggle = document.getElementById('largeTextToggle');
   if (toggle) toggle.addEventListener('change', () => {
-    document.getElementById('largeTextState').textContent = toggle.checked ? '已开启' : '未开启';
+    chooseLoginFontSize(toggle.checked ? 28 : 24);
   });
   const cards = document.getElementById('contactCards');
   if (cards) cards.innerHTML = [1, 2].map((n) => `
@@ -229,15 +236,20 @@ async function submitAuth() {
         nickname: name,
         age_group: document.getElementById('profileAge').value,
         city: document.getElementById('profileCity').value.trim(),
-        font_size: document.getElementById('largeTextToggle').checked ? 28 : 24,
+        font_size: currentFontSize,
       });
       if (profileResult.user) result.user = profileResult.user;
     }
+    Chat.userId = result.user.id; Chat.username = result.user.username;
+    // 登录页主动改过字号，就把这次选择同步到账号；没改过则继续尊重账号原设置。
+    if (!register && fontChoiceTouched) {
+      result.user.font_size = currentFontSize;
+      await api('/api/user/settings', { username: Chat.username, font_size: currentFontSize }).catch(() => {});
+    } else if (result.user.font_size) {
+      applyFontSize(result.user.font_size);
+    }
     result.user._sessionToken = result.session_token;
     rememberLoggedInUser(result.user);
-    Chat.userId = result.user.id; Chat.username = result.user.username;
-    // 老用户重登也要恢复成他自己存的那个字号，否则每次登录都被打回默认大小。
-    if (result.user.font_size) applyFontSize(result.user.font_size);
     result.need_emergency_setup ? showEmergencySetup() : (window.location.href = '/chat.html');
   } catch (e) { showError('登录失败：' + e.message); }
 }
@@ -876,11 +888,30 @@ function applyFontSize(size) {
   currentFontSize = safeSize;
   const scale = safeSize / 24;
   document.documentElement.style.setProperty('--font-scale', scale);
+  try { localStorage.setItem(FONT_PREF_KEY, String(safeSize)); } catch (e) {}
   const label = document.getElementById('fontSizeLabel');
   if (label) {
     const names = { 24: '标准', 28: '大字', 32: '超大字' };
     label.textContent = names[safeSize];
   }
+  syncLoginFontUi(safeSize);
+}
+
+function syncLoginFontUi(size) {
+  document.querySelectorAll('.login-font-options button').forEach((button) => {
+    const active = Number(button.dataset.fontSize) === Number(size);
+    button.classList.toggle('on', active);
+    button.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  const toggle = document.getElementById('largeTextToggle');
+  if (toggle) toggle.checked = Number(size) >= 28;
+  const state = document.getElementById('largeTextState');
+  if (state) state.textContent = Number(size) >= 32 ? '超大字' : Number(size) >= 28 ? '已开启' : '未开启';
+}
+
+function chooseLoginFontSize(size) {
+  fontChoiceTouched = true;
+  applyFontSize(size);
 }
 
 function toggleFontSize() {

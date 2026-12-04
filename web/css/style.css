@@ -14,3 +14,29 @@
 .weather-summary{margin:12px 18px 0;padding:13px 18px;border:0;border-radius:18px;display:flex;align-items:center;justify-content:space-between;gap:18px;color:var(--ink);background:linear-gradient(110deg,#fff1dc,#fff8ee);text-align:left}.weather-summary span{display:flex;flex-direction:column}.weather-summary small{color:var(--muted);font-size:13px}.weather-summary strong{font-size:19px}.weather-summary b{color:var(--brand-deep);font-size:15px}@media(max-width:390px){.weather-summary{margin:9px 10px 0;padding:10px 13px}.weather-summary strong{font-size:17px}.weather-summary b{font-size:13px}}
 .msg-row.tool{align-self:flex-start;max-width:min(88%,680px)}.tool-icon{width:42px;height:42px;border-radius:14px;flex:0 0 auto;display:grid;place-items:center;color:var(--brand-deep);background:var(--brand-soft);font-size:18px;font-weight:800}.msg-row.tool .msg-bubble{border-color:#f0d8cb;background:#fffaf6}.msg-row.tool.failed .msg-bubble{border-color:#e4c4c1}.ocr-status{display:block;font-size:var(--text-sm)}.ocr-text{max-height:180px;margin-top:9px;padding-top:9px;overflow:auto;border-top:1px solid var(--line);color:var(--muted);font-size:var(--text-sm);white-space:pre-wrap}.ocr-retry{min-height:44px;margin-top:11px;padding:7px 14px;border:0;border-radius:12px;color:#fff;background:var(--brand);font-weight:700}.quick-btn:disabled{opacity:.55;cursor:wait}@media(max-width:700px){.tool-icon{width:40px;height:40px;border-radius:13px}.msg-row.tool{max-width:94%}}
 .more-button[aria-expanded=false] .icon{transform:none}.more-button[aria-expanded=true] .icon{transform:rotate(45deg)}.more-actions{grid-template-columns:1fr 1fr}
+
+/* 2026-11 登录页适老字号与家属端入口 */
+.login-font-panel{padding:12px 14px;border:1px solid rgba(216,188,168,.72);border-radius:18px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:rgba(255,255,255,.72)}
+.login-font-caption{display:flex;align-items:center;gap:7px;color:#526079;font-size:calc(15px * var(--font-scale));font-weight:750;white-space:nowrap}
+.login-font-caption b{color:var(--brand-deep);font-size:calc(19px * var(--font-scale));letter-spacing:-.06em}
+.login-font-options{display:grid;grid-template-columns:repeat(3,auto);gap:6px}
+.login-font-options button{min-width:64px;min-height:44px;padding:7px 11px;border:1px solid #e2d9cf;border-radius:13px;color:#40506b;background:#fff;font-size:calc(15px * var(--font-scale));font-weight:750}
+.login-font-options button.on,.login-font-options button[aria-pressed=true]{border-color:var(--brand);color:#fff;background:var(--brand);box-shadow:0 5px 14px rgba(217,101,54,.18)}
+.family-dashboard-link{width:100%;min-height:64px;padding:13px 17px;border:1px solid #c8d8f4;border-radius:20px;display:flex;align-items:center;justify-content:center;gap:10px;color:#174f9a;background:linear-gradient(135deg,#f6f9ff,#edf4ff);font-size:calc(18px * var(--font-scale));font-weight:800;line-height:1.35;text-align:center;text-decoration:none;box-shadow:0 7px 20px rgba(37,99,235,.07)}
+.family-dashboard-link:active{transform:scale(.99);background:#e8f1ff}
+.family-dashboard-link b{font-size:calc(22px * var(--font-scale));line-height:1}
+.family-dashboard-badge{padding:4px 8px;border-radius:999px;color:#fff;background:#2563eb;font-size:calc(13px * var(--font-scale));white-space:nowrap}
+.onboarding-body .onboarding-hero h1{font-size:calc(42px * var(--font-scale))}
+.onboarding-body .onboarding-hero p{font-size:calc(20px * var(--font-scale))}
+.onboarding-body .large-field{font-size:calc(24px * var(--font-scale))}
+.onboarding-body .large-field input,.onboarding-body .inline-field input,.onboarding-body .inline-field select{font-size:calc(20px * var(--font-scale))}
+.onboarding-body .code-button{font-size:calc(20px * var(--font-scale))}
+.onboarding-body .section-heading h2,.onboarding-body .contact-card h2{font-size:calc(28px * var(--font-scale))}
+.onboarding-body .section-heading p{font-size:calc(17px * var(--font-scale))}
+.onboarding-body .inline-field{font-size:calc(21px * var(--font-scale))}
+.onboarding-body .accessibility-row strong{font-size:calc(21px * var(--font-scale))}
+.onboarding-body .accessibility-row small{font-size:calc(16px * var(--font-scale))}
+.onboarding-body .accessibility-row b{font-size:calc(18px * var(--font-scale))}
+.onboarding-body .primary-wide,.onboarding-body .secondary-wide{font-size:calc(25px * var(--font-scale))}
+@media(max-width:700px){.login-font-panel{align-items:flex-start;flex-direction:column}.login-font-options{width:100%;grid-template-columns:repeat(3,1fr)}.login-font-options button{min-width:0;padding:7px 5px}.family-dashboard-link{min-height:66px;padding:13px 12px}.onboarding-body .onboarding-hero h1{font-size:calc(31px * var(--font-scale))}.onboarding-body .onboarding-hero p{font-size:calc(16px * var(--font-scale))}.onboarding-body .large-field{font-size:calc(21px * var(--font-scale))}.onboarding-body .large-field input,.onboarding-body .inline-field input,.onboarding-body .inline-field select{font-size:calc(18px * var(--font-scale))}.onboarding-body .code-button{font-size:calc(17px * var(--font-scale))}.onboarding-body .inline-field{font-size:calc(19px * var(--font-scale))}.onboarding-body .section-heading h2,.onboarding-body .contact-card h2{font-size:calc(24px * var(--font-scale))}.onboarding-body .primary-wide,.onboarding-body .secondary-wide{font-size:calc(21px * var(--font-scale))}}
+@media(max-width:390px){.family-dashboard-link{gap:7px}.family-dashboard-badge{padding:3px 6px}.onboarding-body .onboarding-hero h1{font-size:calc(27px * var(--font-scale))}.onboarding-body .code-button{font-size:calc(15px * var(--font-scale))}}
