@@ -1,0 +1,15 @@
+[Unit]
+Description=Pangduner elder-side backend (8765)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/pangduner
+ExecStart=/usr/bin/python3 backend/main.py
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

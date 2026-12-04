@@ -84,7 +84,7 @@ node tests/remote.mjs https://<站点域名>                  # 公网回归：�
 | `tests/` | 离线测试、在线冒烟、看板流程、公网回归入口 |
 | `docs/` | 部署交接手册、论坛帖草稿 |
 | `release/` | 原生老人端 / 亲属端 APK、安装说明与完整性校验 |
-| `reference/` | 原始 Python / FastAPI 版本，仅作对照，不参与部署 |
+| `reference/` | 脱敏后的原始 Python/FastAPI、本地 ASR/OCR、PostgreSQL 生产部署与原生离线提醒关键源码；仅作审阅，不参与 Sites 部署 |
 
 ## 部署到 Qoder Sites
 
