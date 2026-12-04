@@ -21,6 +21,19 @@ function fmtTime(value, withDate = true) {
   const pad = (n) => String(n).padStart(2, '0');
   return `${withDate ? `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` : ''}${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
+/** 相对日期：事件卡显示「今天 / 昨天 / N 天前」，绝对时间放 title，避免旧事件在「今日」标题下显得陈旧。 */
+function relativeDay(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const today = todayKey();
+  const day = new Date(date.getTime() + 8 * 3600000).toISOString().slice(0, 10);
+  if (day === today) return '今天';
+  const diff = Math.round((Date.parse(today + 'T00:00:00+08:00') - Date.parse(day + 'T00:00:00+08:00')) / 86400000);
+  if (diff === 1) return '昨天';
+  if (diff > 1) return `${diff} 天前`;
+  return day;
+}
 function readBind() { try { const value = JSON.parse(localStorage.getItem(BIND_KEY) || 'null'); return value?.token && value?.elder ? value : null; } catch { return null; } }
 function writeBind(value) { state.bind = value; try { value ? localStorage.setItem(BIND_KEY, JSON.stringify(value)) : localStorage.removeItem(BIND_KEY); } catch {} renderBind(); }
 function authToken() { return state.bind?.token || state.token; }
@@ -95,11 +108,12 @@ function renderOverview() {
   const overview = state.overview, incidents = overview.incidents || [], reminders = state.reminders;
   const openIncidents = incidents.filter((item) => ['待处理', '已确认'].includes(item.status));
   const urgent = openIncidents.find((item) => item.level === '紧急') || openIncidents[0];
-  $('overviewGreeting').textContent = `${overview.elder.nickname}的照护信息已按紧急程度整理。`;
-  $('overviewHero').innerHTML = urgent ? `<section class="hero-alert"><div class="hero-icon">!</div><div><p class="eyebrow">${urgent.level === '紧急' ? '需要立即关注' : '需要处理'}</p><h2>${esc(urgent.type)}</h2><p>“${esc(urgent.original_text || urgent.resolution_note || '有一条事件等待处理')}” · ${fmtTime(urgent.created_at)}</p></div><div class="hero-actions"><button class="danger-btn" data-action="contact">立即联系</button><button class="secondary-btn" data-event-id="${urgent.id}">查看证据</button></div></section>`
+  $('overviewGreeting').textContent = `${overview.elder.nickname}近 14 天的照护信息已按紧急程度整理。`;
+  $('overviewHero').innerHTML = urgent ? `<section class="hero-alert"><div class="hero-icon">!</div><div><p class="eyebrow">${urgent.level === '紧急' ? '需要立即关注' : '需要处理'}</p><h2>${esc(urgent.type)}</h2><p>“${esc(urgent.original_text || urgent.resolution_note || '有一条事件等待处理')}” · <span title="${fmtTime(urgent.created_at)}">${relativeDay(urgent.created_at)} ${fmtTime(urgent.created_at, false)}</span></p></div><div class="hero-actions"><button class="danger-btn" data-action="contact">立即联系</button><button class="secondary-btn" data-event-id="${urgent.id}">查看证据</button></div></section>`
     : '<section class="hero-alert safe"><div class="hero-icon">✓</div><div><p class="eyebrow">当前状态</p><h2>暂无未处理紧急事件</h2><p>提醒和趋势仍会持续更新，家属可按计划陪伴。</p></div><div class="hero-actions"><button class="secondary-btn" data-nav="events">查看记录</button></div></section>';
-  const done = reminders.filter((item) => item.state === 'completed').length;
-  $('overviewMetrics').innerHTML = metric('待处理事件', openIncidents.length, 'red', '明确接手后才算闭环') + metric('今日提醒', reminders.length, '', `已完成 ${done}`) + metric('有效会话', overview.week_conversations || 0, 'teal', '滚动近 7 个日历日') + metric('数据质量', overview.data_quality?.level || '不足', 'amber', `${overview.data_quality?.score || 0} 分`);
+  const todayReminders = reminders.filter(reminderActiveToday);
+  const done = todayReminders.filter((item) => item.state === 'completed').length;
+  $('overviewMetrics').innerHTML = metric('待处理事件', openIncidents.length, 'red', '明确接手后才算闭环') + metric('今日提醒', todayReminders.length, '', `已完成 ${done}`) + metric('有效会话', overview.week_conversations || 0, 'teal', '滚动近 7 个日历日') + metric('数据质量', overview.data_quality?.level || '不足', 'amber', `${overview.data_quality?.score || 0} 分`);
   $('overviewCare').innerHTML = reminders.length ? reminders.slice().sort((a, b) => String(a.time).localeCompare(String(b.time))).slice(0, 4).map(reminderMini).join('') : empty('还没有照护提醒');
   $('overviewEvents').innerHTML = incidents.length ? incidents.slice(0, 3).map(eventMini).join('') : empty('暂无事件');
   renderOverviewTrend(); renderOverviewQuality();

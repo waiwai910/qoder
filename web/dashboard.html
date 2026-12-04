@@ -32,7 +32,7 @@
           <div class="dashboard-grid">
             <section class="panel span-7"><div class="panel-head"><div><p class="eyebrow">今日计划</p><h2>照护执行</h2></div><button class="text-btn" type="button" data-nav="care">查看全部 →</button></div><div id="overviewCare"></div></section>
             <section class="panel span-5"><div class="panel-head"><div><p class="eyebrow">近 7 天</p><h2>情绪变化</h2></div><button class="text-btn" type="button" data-nav="trends">查看趋势 →</button></div><div id="overviewTrend"></div></section>
-            <section class="panel span-7"><div class="panel-head"><div><p class="eyebrow">需要闭环</p><h2>近期事件</h2></div><button class="text-btn" type="button" data-nav="events">全部事件 →</button></div><div id="overviewEvents"></div></section>
+            <section class="panel span-7"><div class="panel-head"><div><p class="eyebrow">近 14 天</p><h2>近期事件</h2></div><button class="text-btn" type="button" data-nav="events">全部事件 →</button></div><div id="overviewEvents"></div></section>
             <section class="panel span-5"><div class="panel-head"><div><p class="eyebrow">可信程度</p><h2>数据质量</h2></div><button class="text-btn" type="button" data-detail="quality">查看详情 →</button></div><div id="overviewQuality"></div></section>
           </div>
         </section>
@@ -71,6 +71,6 @@
   <div class="modal-backdrop hidden" id="bindModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="bindTitle"><button class="modal-close" data-close="bindModal">×</button><p class="eyebrow">隐私绑定</p><h2 id="bindTitle">绑定测试老人</h2><p>绑定后仅展示您有权限查看的老人数据。</p><label>您的手机号<input id="bindPhone" type="tel" inputmode="numeric" maxlength="11" placeholder="11 位手机号"></label><label>6 位绑定码<input id="bindCode" inputmode="numeric" maxlength="6" placeholder="由老人端生成"></label><div class="form-grid"><label>称呼（可选）<input id="bindNick" maxlength="20" placeholder="例如：李敏"></label><label>关系<select id="bindRel"><option value="">不填</option><option>女儿</option><option>儿子</option><option>配偶</option><option>亲属</option><option>监护人</option></select></label></div><p class="form-error" id="bindErr"></p><button class="primary-btn block" id="bindOk" type="button">确认绑定</button></div></div>
   <div class="modal-backdrop hidden" id="noteModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="noteTitle"><button class="modal-close" data-close="noteModal">×</button><p class="eyebrow">处理留痕</p><h2 id="noteTitle">处理事件</h2><p id="noteSub"></p><label>处理说明（可选）<textarea id="noteText" maxlength="500" placeholder="写明联系、上门或判断依据，便于家庭复盘。"></textarea></label><p class="form-error" id="noteErr"></p><button class="primary-btn block" id="noteOk" type="button">确认并记录</button></div></div>
   <div class="modal-backdrop hidden" id="reminderModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="reminderTitle"><button class="modal-close" data-close="reminderModal">×</button><p class="eyebrow">由老人或家属确认</p><h2 id="reminderTitle">新建提醒</h2><div id="reminderForm"></div><p class="form-error" id="reminderErr"></p><button class="primary-btn block" id="reminderOk" type="button">保存提醒</button></div></div>
-  <div id="toast" role="status"></div><script src="/js/dashboard-v2.js?v=4" defer></script>
+  <div id="toast" role="status"></div><script src="/js/dashboard-v2.js?v=5" defer></script>
 </body>
 </html>
