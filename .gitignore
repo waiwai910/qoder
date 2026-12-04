@@ -1,4 +1,6 @@
 .env
+/data/
+/dataset/
 node_modules/
 server/dev-db.json
 *.log

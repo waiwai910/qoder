@@ -1,5 +1,5 @@
 /**
- * 语料加载：把 data/ 下的 RAG 与风格 JSON 归一化后注入核心引擎。
+ * 语料加载：私有 data/ 存在时优先使用；公开仓库回退到 sample-data/ 合成样例。
  * 与原版 agent_engine 的文件映射保持一致（京剧知识库原项目缺失，此处同样优雅跳过）。
  */
 import { readFileSync, existsSync } from 'node:fs';
@@ -9,7 +9,10 @@ import { normalizeCategoryData, normalizeEntry, cleanInput, createKnowledgeBase 
 import { createPsychRiskEngine } from '../core/psych-risk.js';
 import { createShadowRiskModel } from '../core/shadow-risk.js';
 
-const DATA_DIR = join(PROJECT_ROOT, 'data');
+const PRIVATE_DATA_DIR = join(PROJECT_ROOT, 'data');
+const DATA_DIR = existsSync(PRIVATE_DATA_DIR)
+  ? PRIVATE_DATA_DIR
+  : join(PROJECT_ROOT, 'sample-data');
 
 const CATEGORY_FILES = {
   心血管健康: 'rag/心血管健康.json',

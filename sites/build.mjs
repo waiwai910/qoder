@@ -17,7 +17,7 @@
  * 打包不删文件：上一轮留下、本轮不再产出的文件会被移到 sites/app/.stale/<时间戳>/ 下，
  * 需要回收空间时由人工确认后再删。
  */
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, copyFileSync, renameSync, rmdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, copyFileSync, renameSync, rmdirSync, existsSync } from 'node:fs';
 import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizeCategoryData, normalizeEntry, cleanInput } from '../core/rag.js';
@@ -28,6 +28,8 @@ const APP = join(ROOT, 'sites', 'app');
 const DIST = join(APP, 'dist');
 const FN = join(APP, 'functions');
 const SRC = join(ROOT, 'sites', 'src');
+const PRIVATE_DATA_DIR = join(ROOT, 'data');
+const DATA_DIR = existsSync(PRIVATE_DATA_DIR) ? PRIVATE_DATA_DIR : join(ROOT, 'sample-data');
 const STAMP = new Date().toISOString().replace(/[-:TZ]/g, '').slice(0, 14);
 
 /** Functions 里接口前缀（平台把 /functions/v1/<函数名>/* 路由到站点函数）。 */
@@ -200,7 +202,7 @@ console.log(`[build] dist：${webFiles.length} 个文件，${(distBytes / 1024 /
 
 // ---------- 2. 语料：构建期归一化成 JS 字面量 ----------
 function readJson(relPath) {
-  const p = join(ROOT, 'data', relPath);
+  const p = join(DATA_DIR, relPath);
   if (!exists(p)) return null;
   return JSON.parse(readFileSync(p, 'utf-8'));
 }
@@ -232,7 +234,7 @@ for (const relPath of STYLE_FILES) {
 
 const psychKnowledge = readJson('elder_psychological_risk.json');
 const psychCases = readJson('psychological_risk_cases.json');
-if (!psychKnowledge || !psychCases) fail('data/elder_psychological_risk.json 或 psychological_risk_cases.json 缺失');
+if (!psychKnowledge || !psychCases) fail('私有 data/ 或公开 sample-data/ 缺少心理风险规则与评测样例');
 
 const GENERATED = '/** 构建期由 sites/build.mjs 生成，请勿手改（归一化规则与 server/data.js 相同）。 */\n';
 const corpusModules = {
@@ -252,6 +254,9 @@ const fnPlan = [
   ...Object.keys(corpusModules),
 ];
 const fnMoved = parkStale(FN, 'functions', fnPlan);
+
+// parkStale 会回收移空的目录；全新克隆或清空产物后需要按计划重建父目录。
+for (const rel of fnPlan) mkdirSync(dirname(join(FN, rel)), { recursive: true });
 
 for (const name of SRC_ADAPTERS) copyFileSync(join(SRC, name), join(FN, name));
 copyFileSync(join(SRC, 'server', 'data.js'), join(FN, 'server', 'data.js'));

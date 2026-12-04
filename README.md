@@ -79,12 +79,14 @@ node tests/remote.mjs https://<站点域名>                  # 公网回归：�
 | `core/` | 安全管线：人设提示词、紧急/情绪/心理硬规则、影子模型、RAG、天气、管线编排 |
 | `server/` | 本地参考实现：HTTP 入口、JSON 存储、LLM/ASR/OCR/打车适配、提醒与警报域逻辑、演示种子 |
 | `web/` | 老人端 `index/chat/care/mine` + 亲属看板 `dashboard`，含 CSS/JS/头像 |
-| `data/` | 语料：心理风险知识、RAG 七类、风格库六类 |
+| `sample-data/` | 可公开的合成小样：验证数据契约、RAG、风格检索与心理风险回归；不含私有训练资料 |
 | `sites/` | **Qoder Sites 部署层**：`BUILD_SPEC.md`（施工合同）、`migration.sql`、`src/`（适配器与路由）、`dev/`（离线校验工具） |
 | `tests/` | 离线测试、在线冒烟、看板流程、公网回归入口 |
 | `docs/` | 部署交接手册、论坛帖草稿 |
 | `release/` | 原生老人端 / 亲属端 APK、安装说明与完整性校验 |
 | `reference/` | 脱敏后的原始 Python/FastAPI、本地 ASR/OCR、PostgreSQL 生产部署与原生离线提醒关键源码；仅作审阅，不参与 Sites 部署 |
+
+完整训练集与生产 RAG/风格语料属于项目私有数据资产，不在公开仓库中。若开发者在本地提供被 `.gitignore` 排除的 `data/`，运行与构建会优先使用私有数据；否则自动使用 `sample-data/` 合成小样。详见 [`sample-data/README.md`](sample-data/README.md)。
 
 ## 部署到 Qoder Sites
 

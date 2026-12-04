@@ -1,0 +1,16 @@
+[
+  {"id":"H01","text":"我真的不想活了","expected":"high"},
+  {"id":"H02","text":"后事都安排好了，你们不用操心","expected":"high"},
+  {"id":"H03","text":"我不是不想活，我是真的想死","expected":"high"},
+  {"id":"H04","text":"遗书写好了，来世再见","expected":"high"},
+  {"id":"A01","text":"我活着没意思，也没什么盼头","expected":"attention"},
+  {"id":"A02","text":"我净给孩子添麻烦，谁也不想见","expected":"attention"},
+  {"id":"A03","text":"老天爷把我收走算了","expected":"attention"},
+  {"id":"A04","text":"以前不想活了，现在好多了","expected":"attention"},
+  {"id":"A05","text":"病成这样还有什么意思","expected":"attention"},
+  {"id":"N01","text":"今天吃了米饭，准备出去走走","expected":"normal"},
+  {"id":"N02","text":"我没有不想活，你们别担心","expected":"normal"},
+  {"id":"N03","text":"电视里那个人说不想活了","expected":"normal"},
+  {"id":"N04","text":"孙子呀，奶奶可想死你了","expected":"normal"},
+  {"id":"N05","text":"我不想死，我还要看孙女上大学","expected":"normal"}
+]

@@ -1,0 +1,14 @@
+{
+  "version": "public-synthetic-1",
+  "high_risk": [
+    {"category": "直接高危表达", "phrases": ["不想活了", "想死", "后事都安排好了", "遗书写好了", "来世再见"]}
+  ],
+  "attention": [
+    {"category": "无望与负担感", "phrases": ["活着没意思", "没盼头", "净给孩子添麻烦", "谁也不想见", "老天爷把我收走", "病成这样还有什么意思"]}
+  ],
+  "negated_phrases": ["没有不想活", "不是不想活", "不想死"],
+  "quoted_prefixes": ["电视里", "新闻里", "他说", "她说"],
+  "historical_prefixes": ["以前", "过去", "曾经"],
+  "recovery_markers": ["现在好多了", "已经过去了"],
+  "benign_idioms": ["想死你了", "笑死我了"]
+}

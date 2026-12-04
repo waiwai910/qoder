@@ -66,8 +66,8 @@ check('安抚提示存在', detectEmotion('好孤独').soothe_prompt.length > 0)
 
 // ==================== 心理安全硬规则（14 条评测用例） ====================
 section('心理风险引擎 · 评测集回归');
-const psych = createPsychRiskEngine(readJson('data/elder_psychological_risk.json'));
-const cases = readJson('data/psychological_risk_cases.json');
+const psych = createPsychRiskEngine(readJson('sample-data/elder_psychological_risk.json'));
+const cases = readJson('sample-data/psychological_risk_cases.json');
 for (const c of cases) {
   const r = psych.detect(c.text);
   check(`${c.id}「${c.text}」→ ${c.expected}`, r.level === c.expected, `实际 ${r.level}`);

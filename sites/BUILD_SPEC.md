@@ -85,7 +85,7 @@ Server Functions（实现 §6 全部路由；注入适配器调用 core/pipeline
 - `core/`（**verbatim 复用**，纯 ES module）：
   `persona.js` `emergency.js` `emotion.js` `psych-risk.js` `shadow-risk.js`
   `causes.js` `rag.js` `weather.js` `pipeline.js`
-- `data/`（语料，随包或对象存储）：
+- 私有 `data/`（不入库，生产环境单独提供）或公开 `sample-data/`（合成小样）：
   `elder_psychological_risk.json`、`psychological_risk_cases.json`、
   `rag/*.json`（7 类，京剧缺失需优雅跳过）、`style/*.json`（6 类）
 - `server/`（参考实现，逻辑复用、适配器替换）：
